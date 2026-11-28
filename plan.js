@@ -394,7 +394,10 @@
     p.phases.forEach(function (x) { if (x.start) a.push(x.start); if (x.end) b.push(x.end); });
     p.wps.forEach(function (x) { if (x.start) a.push(x.start); if (x.end) b.push(x.end); });
     p.milestones.forEach(function (x) { if (x.date) { a.push(x.date.slice(0, 7)); b.push(x.date.slice(0, 7)); } });
-    var s = p.info.start || a.sort()[0], e = p.info.end || b.sort().slice(-1)[0];
+    // takvim, proje tarihleriyle birlikte tüm faz/iş paketi/kilometre taşlarını kapsar (biri dışarı taşsa da kesilmez)
+    if (p.info.start) a.push(p.info.start); if (p.info.end) b.push(p.info.end);
+    a = a.map(function (v) { return String(v).slice(0, 7); }).sort(); b = b.map(function (v) { return String(v).slice(0, 7); }).sort();
+    var s = a[0], e = b.slice(-1)[0];
     var T = todayStr().slice(0, 7);
     if (!s) s = T; if (!e || e < s) { var y = +s.slice(0, 4) + 1; e = y + s.slice(4); }
     return [s, e];
