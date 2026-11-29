@@ -703,10 +703,25 @@
 
     host.__sig = sig; host.__dirty = false;
     if (!sameView) { host.scrollTop = 0; host.__view = pid + '|' + sub; }
-    fixColMin(host);
+    fixColMin(host); snapLines(host);
     var ng = host.querySelector('.g-wrap');
     if (ng) { if (sameView && gl != null) ng.scrollLeft = gl; else { var gt = host.querySelector('.g-today'), lab = host.querySelector('.g-lab'); if (gt) ng.scrollLeft = Math.max(0, gt.offsetLeft + (lab ? lab.offsetWidth : 0) - ng.clientWidth / 2); } }
   }
+  // ay çizgilerini ve tatil sütunlarını tam piksele oturt: kesirli konumda kenar yumuşatma bazılarını ince/silik gösteriyordu
+  function snapLines(root) {
+    (root || document).querySelectorAll('.g-mol,.g-hol,.g-hols').forEach(function (lay) {
+      var pw = lay.clientWidth; if (!pw) return;
+      Array.prototype.forEach.call(lay.children, function (el) {
+        if (el.__pl == null) { el.__pl = parseFloat(el.style.left); el.__pw = el.style.width ? parseFloat(el.style.width) : null; }
+        var a = Math.round(el.__pl * pw / 100);
+        el.style.left = a + 'px';
+        if (el.__pw != null) el.style.width = Math.max(1, Math.round((el.__pl + el.__pw) * pw / 100) - a) + 'px';
+      });
+    });
+  }
+  var snapT = null;
+  window.addEventListener('resize', function () { clearTimeout(snapT); snapT = setTimeout(function () { snapLines(document); }, 60); });
+  if (window.ResizeObserver) { var snapRO = new ResizeObserver(function () { clearTimeout(snapT); snapT = setTimeout(function () { snapLines(document); }, 60); }); document.addEventListener('DOMContentLoaded', function () { snapRO.observe(document.body); }); if (document.body) snapRO.observe(document.body); }
   var refT = null;
   function refresh(force) {
     clearTimeout(refT);
@@ -1437,10 +1452,11 @@
     '.g-hol,.g-hols{position:absolute;inset:0;pointer-events:none}.g-hol i,.g-hols i{position:absolute;top:0;bottom:0}' +
     '.g-hol i.r{background:rgba(55,138,221,.15)}.g-hol i.d{background:rgba(29,158,117,.17)}.g-hol i.mix{background:linear-gradient(to bottom,rgba(55,138,221,.15) 50%,rgba(29,158,117,.17) 50%)}' +
     '.g-hol i.half{background:repeating-linear-gradient(135deg,rgba(29,158,117,.22) 0 3px,transparent 3px 6px)}.g-hol i.r.half{background:repeating-linear-gradient(135deg,rgba(55,138,221,.22) 0 3px,transparent 3px 6px)}' +
-    '.g-hols i{top:auto;bottom:2px;height:5px;border-radius:2px;pointer-events:auto;cursor:default}.g-hols i.r{background:#378ADD}.g-hols i.d{background:#1D9E75}.g-hols i.mix{background:linear-gradient(to right,#378ADD 50%,#1D9E75 50%)}' +
+    '.g-hols i{top:auto;bottom:0;height:4px;border-radius:2px;pointer-events:auto;cursor:default}.g-hols i.r{background:#378ADD}.g-hols i.d{background:#1D9E75}.g-hols i.mix{background:linear-gradient(to right,#378ADD 50%,#1D9E75 50%)}' +
     '.g-hols i.half{background:repeating-linear-gradient(135deg,#1D9E75 0 2px,transparent 2px 4px)}.g-hols i.r.half{background:repeating-linear-gradient(135deg,#378ADD 0 2px,transparent 2px 4px)}' +
     '.pl-legend i.hl{width:12px}.pl-legend i.hl.r{background:rgba(55,138,221,.3);box-shadow:inset 0 0 0 1px #378ADD}.pl-legend i.hl.d{background:rgba(29,158,117,.3);box-shadow:inset 0 0 0 1px #1D9E75}.pl-legend i.hl.d.half{background:repeating-linear-gradient(135deg,rgba(29,158,117,.45) 0 2px,transparent 2px 4px)}' +
-    '.g-head .g-weeks{z-index:2}.g-wk em{font-style:normal;position:relative;background:var(--surface-muted);padding:0 3px;border-radius:2px}.g-wk.now em{background:none}' +
+    '.g-wk em{font-style:normal;position:relative;z-index:3;background:var(--surface-muted);padding:0 3px;border-radius:2px;line-height:14px}.g-wk.now em{background:none}.g-head .g-hols{z-index:4}' +
+    '.g-mol i{border-left:0!important;width:2px!important;margin-left:-1px;background:var(--gml,#8E8E8E)}' +
     '.g-mol{position:absolute;inset:0;pointer-events:none}.g-mol i{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--gml,#8E8E8E);margin-left:-1px}' +
     '.g-head.wk .g-months div{border-left-color:transparent}' +
     '.g-grid{position:absolute;inset:0;display:flex;pointer-events:none}.g-grid div{border-left:1px solid var(--surface-subtle);box-sizing:border-box}' +
