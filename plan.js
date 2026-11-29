@@ -466,7 +466,7 @@
       for (; dd < ge; dd = addDays(dd, 7)) {
         var nx = addDays(dd, 7), a1 = Math.max(0, xd(dd)), b1 = Math.min(W, xd(nx)); if (b1 - a1 < 14) continue;
         var now = T0 >= dd && T0 < nx;
-        weeks += '<span class="g-wk' + (now ? ' now' : '') + '"' + (now ? ' title="Bu hafta"' : '') + ' style="left:' + P(a1) + ';width:' + P(b1 - a1) + '">H' + isoW(dd) + '</span>';
+        weeks += '<span class="g-wk' + (now ? ' now' : '') + '"' + (now ? ' title="Bu hafta"' : '') + ' style="left:' + P(a1) + ';width:' + P(b1 - a1) + '"><em>H' + isoW(dd) + '</em></span>';
       }
       var fm = mondayOf(gs); if (fm < gs) fm = addDays(fm, 7);
       var L0 = xd(fm), LW = W - L0;
@@ -1440,6 +1440,7 @@
     '.g-hols i{top:auto;bottom:2px;height:5px;border-radius:2px;pointer-events:auto;cursor:default}.g-hols i.r{background:#378ADD}.g-hols i.d{background:#1D9E75}.g-hols i.mix{background:linear-gradient(to right,#378ADD 50%,#1D9E75 50%)}' +
     '.g-hols i.half{background:repeating-linear-gradient(135deg,#1D9E75 0 2px,transparent 2px 4px)}.g-hols i.r.half{background:repeating-linear-gradient(135deg,#378ADD 0 2px,transparent 2px 4px)}' +
     '.pl-legend i.hl{width:12px}.pl-legend i.hl.r{background:rgba(55,138,221,.3);box-shadow:inset 0 0 0 1px #378ADD}.pl-legend i.hl.d{background:rgba(29,158,117,.3);box-shadow:inset 0 0 0 1px #1D9E75}.pl-legend i.hl.d.half{background:repeating-linear-gradient(135deg,rgba(29,158,117,.45) 0 2px,transparent 2px 4px)}' +
+    '.g-head .g-weeks{z-index:2}.g-wk em{font-style:normal;position:relative;background:var(--surface-muted);padding:0 3px;border-radius:2px}.g-wk.now em{background:none}' +
     '.g-mol{position:absolute;inset:0;pointer-events:none}.g-mol i{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--gml,#8E8E8E);margin-left:-1px}' +
     '.g-head.wk .g-months div{border-left-color:transparent}' +
     '.g-grid{position:absolute;inset:0;display:flex;pointer-events:none}.g-grid div{border-left:1px solid var(--surface-subtle);box-sizing:border-box}' +
