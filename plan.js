@@ -43,7 +43,7 @@
   function tasksOf(pid) { return (st().tasks || []).filter(function (t) { return t.projectId === pid; }); }
   // İş paketi ilerlemesi: pakete bağlı görev varsa tamamlanan görev oranı, yoksa elle girilen yüzde
   function wpTasks(w) { return (st().tasks || []).filter(function (t) { return t.wp === w.id; }); }
-  function wpPct(w) {
+  function wpProg(w) {
     var ts = wpTasks(w);
     if (!ts.length) return +w.pct || 0;
     var d = ts.filter(function (t) { return t.status === doneId(t.projectId); }).length;
@@ -314,7 +314,7 @@
     ts.forEach(function (t) { c[t.status] = (c[t.status] || 0) + 1; });
     var open = ts.filter(function (t) { return t.status !== dId; });
     var p = plan(pid);
-    var wpPct = p.wps.length ? Math.round(p.wps.reduce(function (a, w) { return a + wpPct(w); }, 0) / p.wps.length) : null;
+    var wpPct = p.wps.length ? Math.round(p.wps.reduce(function (a, w) { return a + wpProg(w); }, 0) / p.wps.length) : null;
     var taskPct = ts.length ? Math.round((ts.length - open.length) / ts.length * 100) : 0;
     var next = p.milestones.filter(function (m) { return !m.done && m.date; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; })[0];
     var dg = { draft: 0, review: 0, ok: 0 }; p.components.forEach(function (k) { dg[k.status || 'draft']++; });
@@ -394,7 +394,7 @@
     h += '<div class="pl-box">' + secT('Kapsamımız: iş paketleri', editBtn('wps', p.wps.length ? 'Düzenle' : '+ Ekle', pid)) + (p.wps.length ? '<div class="pl-list">' + p.wps.map(function (w) {
       var nt = tasksOf(pid).filter(function (t) { return t.wp === w.id && t.status !== doneId(pid); }).length;
       var ci = chgOf(pid, 'overview', w), li = liveOf(pid + ':wps:' + w.id);
-      return '<div' + chgAttr(ci, 'pl-it', li) + '>' + (ci ? chgAv(ci) : liveAv(li)) + '<span class="pl-chip">' + esc(w.code || 'WP') + '</span><span class="pl-t"><b>' + esc(w.name || '') + '</b><small>' + (w.start ? fmtR(w.start, w.end) + ' · ' : '') + esc(pname(w.owner)) + (nt ? ' · ' + nt + ' açık görev' : '') + '</small><span class="pl-bar"><span style="width:' + wpPct(w) + '%"></span></span></span><b class="sm nowrap">%' + wpPct(w) + '</b></div>';
+      return '<div' + chgAttr(ci, 'pl-it', li) + '>' + (ci ? chgAv(ci) : liveAv(li)) + '<span class="pl-chip">' + esc(w.code || 'WP') + '</span><span class="pl-t"><b>' + esc(w.name || '') + '</b><small>' + (w.start ? fmtR(w.start, w.end) + ' · ' : '') + esc(pname(w.owner)) + (nt ? ' · ' + nt + ' açık görev' : '') + '</small><span class="pl-bar"><span style="width:' + wpProg(w) + '%"></span></span></span><b class="sm nowrap">%' + wpProg(w) + '</b></div>';
     }).join('') + '</div>' : '<div class="pl-muted">Projede yapmakla görevli olduğumuz işleri (iş paketleri) ekle.</div>' + (E ? '<div class="pl-row g8"><button type="button" class="pl-btn sm" data-pa="wpsStd">Hazır iş paketlerini ekle</button><span class="pl-muted sm">Mimari, paketleme, simülasyon, komponent tasarımı, DFMEA, prototip/test</span></div>' : '')) + '</div></div>';
     // sistemler
     h += '<div class="pl-box">' + secT('Sistemler', editBtn('systems', p.systems.length ? 'Düzenle' : '+ Ekle', pid)) + (p.systems.length ? '<div class="pl-scroll"><table class="pl-tbl"><thead><tr><th>Sistem</th><th>Sorumlu</th><th class="num">Komponent</th><th class="num">Açık görev</th><th>Tasarım durumu</th></tr></thead><tbody>' + p.systems.map(function (sy) {
@@ -492,9 +492,9 @@
     function bar(w, color) {
       if (!w.start) return '';
       var a = xd(w.start), b = xd(addDays(w.end || w.start, 1));
-      return '<div class="g-bar' + (DR ? ' g-ed' : '') + '" data-bk="wp" data-bid="' + esc(w.id) + '" data-s="' + esc(w.start) + '" data-e="' + esc(w.end || w.start) + '" title="' + esc((w.code ? w.code + ' · ' : '') + (w.name || '') + ' · %' + wpPct(w) + ' · ' + fmtR(w.start, w.end) + (DR ? ' · Kenarlardan çekerek uzat/kısalt, ortadan tutup kaydır (günlük) · Çift tıkla: adı düzenle' : '')) + '" style="left:' + P(a) + ';width:' + P(b - a) + ';background:' + color + '"><span class="fill" style="width:' + wpPct(w) + '%"></span><span class="tx">' + (b - a > 110 ? esc(pname(w.owner)) : '') + '</span>' + (DR ? '<span class="g-h l" data-edge="s"></span><span class="g-h r" data-edge="e"></span>' : '') + '</div>';
+      return '<div class="g-bar' + (DR ? ' g-ed' : '') + '" data-bk="wp" data-bid="' + esc(w.id) + '" data-s="' + esc(w.start) + '" data-e="' + esc(w.end || w.start) + '" title="' + esc((w.code ? w.code + ' · ' : '') + (w.name || '') + ' · %' + wpProg(w) + ' · ' + fmtR(w.start, w.end) + (DR ? ' · Kenarlardan çekerek uzat/kısalt, ortadan tutup kaydır (günlük) · Çift tıkla: adı düzenle' : '')) + '" style="left:' + P(a) + ';width:' + P(b - a) + ';background:' + color + '"><span class="fill" style="width:' + wpProg(w) + '%"></span><span class="tx">' + (b - a > 110 ? esc(pname(w.owner)) : '') + '</span>' + (DR ? '<span class="g-h l" data-edge="s"></span><span class="g-h r" data-edge="e"></span>' : '') + '</div>';
     }
-    function wpRow(w, color, grp) { return row('<span class="pl-chip">' + esc(w.code || 'WP') + '</span><span class="g-nm">' + esc(w.name || '') + '</span><small>%' + wpPct(w) + '</small>', 'wp', bar(w, color), 'wp', w.id, grp, chgOf(pid, 'timeline', w)); }
+    function wpRow(w, color, grp) { return row('<span class="pl-chip">' + esc(w.code || 'WP') + '</span><span class="g-nm">' + esc(w.name || '') + '</span><small>%' + wpProg(w) + '</small>', 'wp', bar(w, color), 'wp', w.id, grp, chgOf(pid, 'timeline', w)); }
     var glw = 0; try { glw = +localStorage.getItem('kb-glw') || 0; } catch (x) {}
     var h = '<div class="gantt"' + (glw ? ' style="--glw:' + glw + 'px"' : '') + '><div class="g-wrap"><div class="g-tbl" data-gs="' + gs + '" data-ge="' + ge + '" style="grid-template-columns:max-content minmax(' + W + 'px,1fr)">';
     h += '<div class="g-lab g-head' + (weeks ? ' wk' : '') + '">Faz / iş paketi<span class="g-colrs" title="Sürükleyerek sütun genişliğini ayarla" aria-hidden="true"></span></div><div class="g-tl g-head' + (weeks ? ' wk' : '') + '"><div class="g-months">' + months + '</div>' + (weeks ? '<div class="g-weeks">' + weeks + '</div>' : '') + mlines + hstrip + (showT ? '<div class="g-today-l" style="left:' + P(tx) + '">BUGÜN</div>' : '') + '</div>';
@@ -519,7 +519,7 @@
   }
   function vPct(p, id) {
     var ws = p.wps.filter(function (w) { return w.v === id; });
-    if (ws.length) return { v: Math.round(ws.reduce(function (a, w) { return a + wpPct(w); }, 0) / ws.length), auto: true };
+    if (ws.length) return { v: Math.round(ws.reduce(function (a, w) { return a + wpProg(w); }, 0) / ws.length), auto: true };
     return { v: +p.vcycle[id] || 0, auto: false };
   }
   function vcycle(pid) {
@@ -550,7 +550,7 @@
       var ts = tasksOf(pid).filter(function (t) { return ids.indexOf(t.wp) >= 0; });
       h += '<div class="pl-box">' + secT(n.l + ' · %' + vp.v) +
         (!vp.auto && canEdit(pid) ? '<label class="pl-row g8 sm">İlerleme (elle) <input type="number" min="0" max="100" class="pl-num" data-b="vcycle.' + n.id + '" data-t="num" value="' + vp.v + '"> %</label>' : '') +
-        (ws.length ? '<div class="pl-list">' + ws.map(function (w) { return '<div class="pl-it"><span class="pl-chip">' + esc(w.code || 'WP') + '</span><span class="pl-t"><b>' + esc(w.name || '') + '</b><small>' + esc(pname(w.owner)) + (w.start ? ' · ' + fmtR(w.start, w.end) : '') + '</small></span><b class="sm">%' + wpPct(w) + '</b></div>'; }).join('') + '</div>' : '<div class="pl-muted">Bu adıma bağlı iş paketi yok. İş paketleri penceresinden "V-döngüsü adımı" seçerek bağlayabilirsin.</div>') +
+        (ws.length ? '<div class="pl-list">' + ws.map(function (w) { return '<div class="pl-it"><span class="pl-chip">' + esc(w.code || 'WP') + '</span><span class="pl-t"><b>' + esc(w.name || '') + '</b><small>' + esc(pname(w.owner)) + (w.start ? ' · ' + fmtR(w.start, w.end) : '') + '</small></span><b class="sm">%' + wpProg(w) + '</b></div>'; }).join('') + '</div>' : '<div class="pl-muted">Bu adıma bağlı iş paketi yok. İş paketleri penceresinden "V-döngüsü adımı" seçerek bağlayabilirsin.</div>') +
         (ts.length ? '<div class="pl-list">' + ts.map(function (t) { return taskRow(t, pid); }).join('') + '</div>' : '') + '</div>';
     }
     return h;
@@ -788,7 +788,7 @@
             if (c[2] === 'vstep') return '<td>' + sel(b, v, [['', '—']].concat(VSTEPS.map(function (s) { return [s.id, s.l]; }))) + '</td>';
             if (c[2] === 'color') return '<td>' + sel(b, v, PCOLS.map(function (x) { return [x[0], x[1]]; }), ' style="border-left:6px solid ' + (v || '#797979') + '"') + '</td>';
             if (c[2] === 'chk') return '<td class="ctr"><input type="checkbox" data-b="' + b + '" data-t="chk"' + (v ? ' checked' : '') + '></td>';
-            if (c[2] === 'num' && M.list === 'wps' && wpTasks(row).length) return '<td><input type="number" value="' + wpPct(row) + '" disabled title="' + esc(wpTasks(row).length + ' bağlı görevden otomatik hesaplanıyor') + '"></td>';
+            if (c[2] === 'num' && M.list === 'wps' && wpTasks(row).length) return '<td><input type="number" value="' + wpProg(row) + '" disabled title="' + esc(wpTasks(row).length + ' bağlı görevden otomatik hesaplanıyor') + '"></td>';
             if (c[2] === 'num') return '<td><input type="number" min="0" max="100" data-b="' + b + '" data-t="num" value="' + esc(v == null ? 0 : v) + '"></td>';
             return '<td><input' + (c[2] !== 'text' ? ' type="' + c[2] + '"' : '') + ' data-b="' + b + '" value="' + esc(v || '') + '" placeholder="' + esc(c[3] || '') + '"></td>';
           }).join('') + '<td>' + delBtn(M.list, i) + '</td></tr>';
