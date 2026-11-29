@@ -255,6 +255,8 @@
   function isoW(v) { var t = dParse(v), dn = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - dn); var y1 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y1) / 864e5 + 1) / 7); }
   function fmtR(a, b) { if (!a) return ''; return fmtDs(a) + (a.slice(0, 4) !== (b || a).slice(0, 4) ? ' ' + a.slice(0, 4) : '') + ' – ' + fmtDs(b || a) + ' ' + (b || a).slice(0, 4); }
   function mIdx(ym) { var p = String(ym).split('-'); return (+p[0]) * 12 + (+p[1] - 1); }
+  // eski ay biçimindeki (YYYY-MM) proje tarihlerini takvim kutusu için güne çevirir (bitişte ayın son günü)
+  function dayOf(v, last) { v = String(v || ''); if (/^\d{4}-\d{2}$/.test(v)) { if (!last) return v + '-01'; var d = new Date(Date.UTC(+v.slice(0, 4), +v.slice(5, 7), 0)); return v + '-' + String(d.getUTCDate()).padStart(2, '0'); } return v; }
   function fmtM(ym) { if (!ym) return '—'; var p = ym.split('-'); return MON[+p[1] - 1] + ' ' + p[0]; }
   function fmtD(d) { if (!d) return '—'; var p = d.split('-'); return (+p[2]) + ' ' + MON[+p[1] - 1] + ' ' + p[0]; }
   function fmtDs(d) { if (!d) return '—'; var p = d.split('-'); return (+p[2]) + ' ' + MON[+p[1] - 1]; }
@@ -306,7 +308,7 @@
     var p = plan(pid), s = stats(pid), I = p.info, E = canEdit(pid);
     var h = '<div class="pl-in">' + chgBar(pid, { id: 'overview', type: 'overview' });
     var ciInfo = chgInfo(pid, 'overview', p.infoU, p.infoUb, 'info'), liInfo = liveOf(pid + ':info');
-    var meta = [['Segment', I.segment], ['Araç', I.vehicle], ['Müşteri', I.customer], ['Güncel faz', I.phase], ['SOP', I.sop ? fmtM(I.sop) : '']].filter(function (x) { return x[1]; });
+    var meta = [['Segment', I.segment], ['Araç', I.vehicle], ['Müşteri', I.customer], ['Güncel faz', I.phase], ['SOP', I.sop ? (String(I.sop).length > 7 ? fmtD(I.sop) : fmtM(I.sop)) : '']].filter(function (x) { return x[1]; });
     if (meta.length || I.summary) {
       h += '<div' + chgAttr(ciInfo, 'pl-intro', liInfo) + '>' + (ciInfo ? chgAv(ciInfo) : liveAv(liInfo)) + (I.summary ? '<div class="pl-sum">' + clean(I.summaryHtml != null ? I.summaryHtml : esc(I.summary).replace(/\n/g, '<br>')) + '</div>' : '') + '<div class="pl-meta">' + meta.map(function (x) { return '<span>' + x[0] + ': <b>' + esc(x[1]) + '</b></span>'; }).join('') + (E ? '<button type="button" class="pl-link" data-pa="modal" data-m="info">Bilgileri düzenle</button>' : '') + '</div></div>';
     } else if (E) {
@@ -707,9 +709,9 @@
         '<label>Araç<input data-b="info.vehicle" value="' + esc(I.vehicle || '') + '" placeholder="ör. 3,5 t elektrikli panelvan (N1)"></label>' +
         '<label>Müşteri<input data-b="info.customer" value="' + esc(I.customer || '') + '" placeholder="OEM adı"></label>' +
         '<label>Güncel faz' + (p.phases.length ? sel('info.phase', I.phase, [['', '—']].concat(p.phases.map(function (x) { return [x.name, x.name]; }))) : '<input data-b="info.phase" value="' + esc(I.phase || '') + '" placeholder="ör. Detay tasarım">') + '</label>' +
-        '<label>Proje başlangıcı<input type="month" data-b="info.start" value="' + esc(I.start || '') + '"></label>' +
-        '<label>Proje bitişi<input type="month" data-b="info.end" value="' + esc(I.end || '') + '"></label>' +
-        '<label>SOP<input type="month" data-b="info.sop" value="' + esc(I.sop || '') + '"></label>' +
+        '<label>Proje başlangıcı<input type="date" data-b="info.start" value="' + esc(dayOf(I.start, 0)) + '"></label>' +
+        '<label>Proje bitişi<input type="date" data-b="info.end" value="' + esc(dayOf(I.end, 1)) + '"></label>' +
+        '<label>SOP<input type="date" data-b="info.sop" value="' + esc(dayOf(I.sop, 0)) + '"></label>' +
         '<div class="wide pl-flab">Kısa özet / kapsamımız<div class="pl-notes kb-rte-ed" data-kind="plan" data-b="info.summaryHtml" data-t="html" data-text="info.summary" contenteditable="true" data-ph="Projenin amacı ve bizim kapsamımız">' + clean(I.summaryHtml != null ? I.summaryHtml : esc(I.summary || '').replace(/\n/g, '<br>')) + '</div></div></div>';
     } else {
       var L = p[M.list];
