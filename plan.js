@@ -49,6 +49,31 @@
     var d = ts.filter(function (t) { return t.status === doneId(t.projectId); }).length;
     return Math.round(d / ts.length * 100);
   }
+  // Güncel faz: elle seçilmiş (ve hâlâ var olan) faz, yoksa bugünün tarihine göre otomatik
+  function curPhase(p) {
+    var I = p.info || {}, ph = (p.phases || []).filter(function (x) { return x.name; });
+    if (!ph.length) return I.phase ? { name: I.phase, auto: false } : null;
+    if (I.phase && ph.some(function (x) { return x.name === I.phase; })) return { name: I.phase, auto: false };
+    var T = todayStr(), on = ph.find(function (x) { return x.start && x.end && x.start <= T && T <= x.end; });
+    if (on) return { name: on.name, auto: true };
+    var dated = ph.filter(function (x) { return x.start; }).sort(function (a, b) { return a.start < b.start ? -1 : 1; });
+    if (dated.length && T < dated[0].start) return { name: 'Başlamadı (ilk faz: ' + dated[0].name + ', ' + fmtD(dated[0].start) + ')', auto: true };
+    var ended = ph.filter(function (x) { return x.end && x.end < T; }).sort(function (a, b) { return a.end < b.end ? 1 : -1; });
+    if (ended.length) return { name: ended[0].name + ' (tamamlandı)', auto: true };
+    return null;
+  }
+  // WP için "Otomatik" faz: WP tarih aralığıyla en çok örtüşen faz (eşitlikte önceki faz).
+  // Örtüşme yoksa başlangıcını içeren faz, o da yoksa faz yok.
+  function autoPhaseOf(p, w) {
+    if (!w.start) return '';
+    var ws = Date.parse(w.start), we = Date.parse(w.end || w.start), best = null, bestD = 0;
+    (p.phases || []).forEach(function (x) {
+      if (!x.start || !x.end) return;
+      var d = Math.min(we, Date.parse(x.end)) - Math.max(ws, Date.parse(x.start));
+      if (d >= 0 && (best === null || d > bestD)) { best = x; bestD = d; }
+    });
+    return best ? best.id : '';
+  }
   // Gantt: görevleri açılmış iş paketleri (tarayıcıda hatırlanır)
   var GX = null;
   function gxSet() {
@@ -348,7 +373,7 @@
     var p = plan(pid), s = stats(pid), I = p.info, E = canEdit(pid);
     var h = '<div class="pl-in">' + chgBar(pid, { id: 'overview', type: 'overview' });
     var ciInfo = chgInfo(pid, 'overview', p.infoU, p.infoUb, 'info'), liInfo = liveOf(pid + ':info');
-    var meta = [['Segment', I.segment], ['Araç', I.vehicle], ['Müşteri', I.customer], ['Güncel faz', I.phase], ['SOP', I.sop ? (String(I.sop).length > 7 ? fmtD(I.sop) : fmtM(I.sop)) : '']].filter(function (x) { return x[1]; });
+    var meta = [['Segment', I.segment], ['Araç', I.vehicle], ['Müşteri', I.customer], ['Güncel faz', (function () { var c = curPhase(p); return c ? c.name + (c.auto ? ' · takvime göre' : '') : ''; })()], ['SOP', I.sop ? (String(I.sop).length > 7 ? fmtD(I.sop) : fmtM(I.sop)) : '']].filter(function (x) { return x[1]; });
     if (meta.length || I.summary) {
       h += '<div' + chgAttr(ciInfo, 'pl-intro', liInfo) + '>' + (ciInfo ? chgAv(ciInfo) : liveAv(liInfo)) + (I.summary ? '<div class="pl-sum">' + clean(I.summaryHtml != null ? I.summaryHtml : esc(I.summary).replace(/\n/g, '<br>')) + '</div>' : '') + '<div class="pl-meta">' + meta.map(function (x) { return '<span>' + x[0] + ': <b>' + esc(x[1]) + '</b></span>'; }).join('') + (E ? '<button type="button" class="pl-link" data-pa="modal" data-m="info">Bilgileri düzenle</button>' : '') + '</div></div>';
     } else if (E) {
@@ -532,7 +557,7 @@
     var h = '<div class="gantt"' + (glw ? ' style="--glw:' + glw + 'px"' : '') + '><div class="g-wrap"><div class="g-tbl" data-gs="' + gs + '" data-ge="' + ge + '" style="grid-template-columns:max-content minmax(' + W + 'px,1fr)">';
     h += '<div class="g-lab g-head' + (weeks ? ' wk' : '') + '">Faz / iş paketi<span class="g-colrs" title="Sürükleyerek sütun genişliğini ayarla" aria-hidden="true"></span></div><div class="g-tl g-head' + (weeks ? ' wk' : '') + '"><div class="g-months">' + months + '</div>' + (weeks ? '<div class="g-weeks">' + weeks + '</div>' : '') + mlines + hstrip + (showT ? '<div class="g-today-l" style="left:' + P(tx) + '">BUGÜN</div>' : '') + '</div>';
     var msCi = null, msLi = null; p.milestones.forEach(function (m) { var c = chgOf(pid, 'timeline', m); if (c && (!msCi || c.at > msCi.at)) msCi = c; msLi = msLi || liveOf(pid + ':milestones:' + m.id); });
-    if (p.milestones.length) h += row('Kilometre taşları', 'ph', p.milestones.filter(function (m) { return m.date; }).map(function (m) { var xx = xd(m.date); return '<span class="g-ms" title="' + esc((m.code ? m.code + ' · ' : '') + (m.name || '') + ' · ' + fmtD(m.date)) + '" style="left:' + P(xx) + ';background:' + (m.done ? '#2E8B57' : 'var(--surface-page)') + '"></span><span class="g-ms-l" style="left:calc(' + P(xx) + ' + 12px)">' + esc(m.code || m.name || '') + '</span>'; }).join(''), null, null, null, msCi, msLi);
+    if (p.milestones.length) h += row('Kilometre taşları', 'ph', p.milestones.filter(function (m) { return m.date; }).map(function (m) { var xx = xd(m.date); return '<span class="g-ms" title="' + esc((m.code ? m.code + ' · ' : '') + (m.name || '') + ' · ' + fmtD(m.date)) + '" style="left:clamp(13px,' + P(xx) + ',calc(100% - 13px));background:' + (m.done ? '#2E8B57' : 'var(--surface-page)') + '"></span>' + (xx > W - 60 ? '<span class="g-ms-l" style="right:calc(100% - clamp(13px,' + P(xx) + ',calc(100% - 13px)) + 12px)">' : '<span class="g-ms-l" style="left:calc(clamp(13px,' + P(xx) + ',calc(100% - 13px)) + 12px)">') + esc(m.code || m.name || '') + '</span>'; }).join(''), null, null, null, msCi, msLi);
     var used = {};
     p.phases.forEach(function (ph) {
       var c = ph.color || '#797979';
@@ -541,7 +566,7 @@
       p.wps.forEach(function (w) {
         if (used[w.id]) return;
         var manual = w.phase && p.phases.some(function (x) { return x.id === w.phase; });
-        var hit = manual ? w.phase === ph.id : (w.start && ph.start && ph.end && w.start >= ph.start && w.start <= ph.end);
+        var hit = manual ? w.phase === ph.id : autoPhaseOf(p, w) === ph.id;
         if (hit) { used[w.id] = 1; h += wpRow(w, c, ph.id); }
       });
     });
@@ -623,7 +648,7 @@
       var rulesHtml = k.rulesHtml != null ? k.rulesHtml : (k.rules.length ? '<ul>' + k.rules.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>' : '');
       h += secT('Tasarım kuralları') + '<div class="pl-notes kb-rte-ed" data-kind="plan" data-b="' + B + 'rulesHtml" data-t="html" data-lines="' + B + 'rules" contenteditable="' + (E ? 'true' : 'false') + '" data-ph="Kuralları yaz; listeye çevirmek için metni seçip madde işaretini kullan. Ör. Minimum bükme yarıçapı 3×D">' + clean(rulesHtml) + '</div>';
       h += secT('Clearance değerleri', E ? '<button type="button" class="pl-btn sm" data-pa="addrow" data-path="' + B + 'clear" data-n="3">+ Satır</button>' : '');
-      h += k.clear.length ? '<div class="pl-scroll"><table class="pl-tbl ed"><thead><tr><th>Komşu parça / bölge</th><th class="num" style="width:120px">Statik (mm)</th><th class="num" style="width:120px">Dinamik (mm)</th>' + (E ? '<th style="width:36px"></th>' : '') + '</tr></thead><tbody>' + k.clear.map(function (c, i) { return '<tr><td><input data-b="' + B + 'clear.' + i + '.0" value="' + esc(c[0] || '') + '" placeholder="ör. Yüksek gerilim kabloları"' + D + '></td><td><input class="num" data-b="' + B + 'clear.' + i + '.1" value="' + esc(c[1] || '') + '"' + D + '></td><td><input class="num" data-b="' + B + 'clear.' + i + '.2" value="' + esc(c[2] || '') + '"' + D + '></td>' + (E ? '<td>' + delBtn(B + 'clear', i) + '</td>' : '') + '</tr>'; }).join('') + '</tbody></table></div>' : '<div class="pl-muted">Clearance değeri yok.</div>';
+      h += k.clear.length ? '<div class="pl-scroll"><table class="pl-tbl ed"><thead><tr><th>Komşu parça / bölge</th><th class="num" style="width:120px">Statik (mm)</th><th class="num" style="width:120px">Dinamik (mm)</th>' + (E ? '<th style="width:36px"></th>' : '') + '</tr></thead><tbody>' + k.clear.map(function (c, i) { return '<tr><td><input data-b="' + B + 'clear.' + i + '.0" value="' + esc(c[0] || '') + '" placeholder="ör. Yüksek gerilim kabloları"' + D + '></td><td><input class="num" data-b="' + B + 'clear.' + i + '.1" data-t="mm" inputmode="decimal" pattern="\\s*[0-9]+([.,][0-9]+)?\\s*" title="Milimetre cinsinden sayı girin (ör. 25 veya 0,5)" value="' + esc(c[1] || '') + '"' + D + '></td><td><input class="num" data-b="' + B + 'clear.' + i + '.2" data-t="mm" inputmode="decimal" pattern="\\s*[0-9]+([.,][0-9]+)?\\s*" title="Milimetre cinsinden sayı girin (ör. 25 veya 0,5)" value="' + esc(c[2] || '') + '"' + D + '></td>' + (E ? '<td>' + delBtn(B + 'clear', i) + '</td>' : '') + '</tr>'; }).join('') + '</tbody></table></div>' : '<div class="pl-muted">Clearance değeri yok.</div>';
       h += secT('İlgili standartlar') + '<input class="pl-full" data-b="' + B + 'std" data-t="csv" value="' + esc(k.std.join(', ')) + '" placeholder="Virgülle ayır: SAE J2064, ISO 6469-1, UN ECE R100"' + D + '>' + (k.std.length ? '<div class="pl-chips">' + k.std.map(function (s) { return '<span class="pl-chip">' + esc(s) + '</span>'; }).join('') + '</div>' : '');
       var rel = tasksOf(pid).filter(function (t) { return k.sys && t.sys === k.sys && t.status !== doneId(pid); });
       if (rel.length) h += secT('Bu sistemle ilgili açık görevler') + '<div class="pl-list">' + rel.map(function (t) { return taskRow(t, pid); }).join('') + '</div>';
@@ -823,7 +848,7 @@
         '<label>Segment' + sel('info.segment', I.segment, [['', '—']].concat(SEGMENTS.map(function (s) { return [s, s]; }))) + '</label>' +
         '<label>Araç<input data-b="info.vehicle" value="' + esc(I.vehicle || '') + '" placeholder="ör. 3,5 t elektrikli panelvan (N1)"></label>' +
         '<label>Müşteri<input data-b="info.customer" value="' + esc(I.customer || '') + '" placeholder="OEM adı"></label>' +
-        '<label>Güncel faz' + (p.phases.length ? sel('info.phase', I.phase, [['', '—']].concat(p.phases.map(function (x) { return [x.name, x.name]; }))) : '<input data-b="info.phase" value="' + esc(I.phase || '') + '" placeholder="ör. Detay tasarım">') + '</label>' +
+        '<label>Güncel faz' + (p.phases.length ? sel('info.phase', p.phases.some(function (x) { return x.name === I.phase; }) ? I.phase : '', [['', 'Otomatik (takvime göre' + (function () { var c = curPhase({ info: {}, phases: p.phases }); return c ? ': ' + c.name : ''; })() + ')']].concat(p.phases.map(function (x) { return [x.name, x.name]; }))) : '<input data-b="info.phase" value="' + esc(I.phase || '') + '" placeholder="ör. Detay tasarım">') + '</label>' +
         '<label>Proje başlangıcı<input type="date" data-b="info.start" value="' + esc(dayOf(I.start, 0)) + '"></label>' +
         '<label>Proje bitişi<input type="date" data-b="info.end" value="' + esc(dayOf(I.end, 1)) + '"></label>' +
         '<label>SOP<input type="date" data-b="info.sop" value="' + esc(dayOf(I.sop, 0)) + '"></label>' +
@@ -836,7 +861,7 @@
           return '<tr data-mrow="' + i + '"' + (mli ? ' class="pl-live" style="--lc:' + mli.bg + '" title="' + esc(mli.name + ' şu an bu satırı düzenliyor') + '"' : '') + '><td class="pl-grip" draggable="true" title="Sürükleyerek sırala" aria-label="Sürükleyerek sırala">⋮⋮</td>' + M.cols.map(function (c) {
             var b = M.list + '.' + i + '.' + c[0], v = row[c[0]];
             if (c[2] === 'member') return '<td>' + sel(b, v, memberOpts(pid)) + '</td>';
-            if (c[2] === 'phase') return '<td>' + sel(b, v, [['', 'Otomatik (başlangıca göre)']].concat(p.phases.map(function (x) { return [x.id, x.name || 'Adsız faz']; }))) + '</td>';
+            if (c[2] === 'phase') return '<td>' + sel(b, v, [['', 'Otomatik (tarihe göre)']].concat(p.phases.map(function (x) { return [x.id, x.name || 'Adsız faz']; }))) + '</td>';
             if (c[2] === 'vstep') return '<td>' + sel(b, v, [['', '—']].concat(VSTEPS.map(function (s) { return [s.id, s.l]; }))) + '</td>';
             if (c[2] === 'color') return '<td>' + sel(b, v, PCOLS.map(function (x) { return [x[0], x[1]]; }), ' style="border-left:6px solid ' + (v || '#797979') + '"') + '</td>';
             if (c[2] === 'chk') return '<td class="ctr"><input type="checkbox" data-b="' + b + '" data-t="chk"' + (v ? ' checked' : '') + '></td>';
@@ -846,7 +871,7 @@
           }).join('') + '<td>' + delBtn(M.list, i) + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<div class="pl-muted">Henüz kayıt yok.</div>';
       h += '<div class="pl-row g8"><button type="button" class="pl-btn" data-pa="addm">+ Satır ekle</button>' + (M.list === 'phases' && !L.length ? '<button type="button" class="pl-btn" data-pa="phasesStd">Standart otomotiv fazları</button>' : '') + (L.length > 1 && M.sortKey ? '<button type="button" class="pl-btn" data-pa="sortm">' + esc(M.sortLabel) + '</button>' : '') + (M.list === 'wps' ? '<button type="button" class="pl-btn" data-pa="wpsStd" title="' + esc(STD_WPS.map(function (x) { return x[0]; }).join(' · ')) + '">Hazır iş paketlerini ekle</button>' : '') + '</div>';
-      if (M.list === 'wps') h += '<div class="pl-muted sm">Faz "Otomatik" ise iş paketi, başlangıç ayının düştüğü fazın altında gösterilir; elle seçersen Gantt seçtiğin fazı kullanır. Görevler, görev penceresindeki "İş paketi" alanından bu paketlere bağlanır. V-döngüsü adımı seçilen paketler V-döngüsü görünümünde ilerlemeyi besler. Pakete bağlı görev varsa "%" tamamlanan görev oranından otomatik hesaplanır; görev yoksa elle girilir.</div>';
+      if (M.list === 'wps') h += '<div class="pl-muted sm">Faz "Otomatik" ise iş paketi, tarih aralığının en çok örtüştüğü fazın altında gösterilir; elle seçersen Gantt seçtiğin fazı kullanır. Görevler, görev penceresindeki "İş paketi" alanından bu paketlere bağlanır. V-döngüsü adımı seçilen paketler V-döngüsü görünümünde ilerlemeyi besler. Pakete bağlı görev varsa "%" tamamlanan görev oranından otomatik hesaplanır; görev yoksa elle girilir.</div>';
       if (M.list === 'systems') h += '<div class="pl-muted sm">Görevler, görev penceresindeki "Sistem" alanından bu sistemlere bağlanır; tasarım kartları da sistemlere göre gruplanır.</div>';
     }
     h += '</div><div class="pl-mf"><span class="pl-muted sm">Değişiklikler otomatik kaydedilir.</span><button type="button" class="pl-btn pri" data-pa="closem">Tamam</button></div></div>';
@@ -923,6 +948,7 @@
     var t = el.getAttribute('data-t');
     if (t === 'chk') return !!el.checked;
     if (t === 'num') return Math.max(0, Math.min(100, Math.round(+el.value || 0)));
+    if (t === 'mm') { var mv = el.value.trim(); if (!mv) return ''; if (!/^[0-9]+([.,][0-9]+)?$/.test(mv)) return undefined; return String(parseFloat(mv.replace(',', '.'))).replace('.', ','); }
     if (t === 'lines') return el.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
     if (t === 'csv') return el.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
     if (t === 'html') return clean(el.innerHTML).replace(/\u200b/g, '');
@@ -937,10 +963,18 @@
     var el = e.target.closest && e.target.closest('[data-b]'); if (!el) return;
     var pid = pidOf(el); if (!pid || !canEdit(pid)) return;
     var b = el.getAttribute('data-b'), v = valOf(el);
+    if (v === undefined) { el.classList.add('pl-bad'); return; }   // geçersiz sayı: kaydetme, alanı işaretle
+    el.classList.remove('pl-bad');
     var lines = el.getAttribute('data-lines'), txt = el.getAttribute('data-text');
     var plain = (lines || txt) ? String(el.innerText || '') : '';
     patch(pid, function (p) {
+      var km = /^components\.(\d+)\.sys$/.exec(b), kc = km && p.components[+km[1]], oldSys = kc && kc.sys;
       setPath(p, b, v);
+      // kartın sistemi değişince: sorumlu hâlâ eski sistemin sorumlusuysa (ya da boşsa) yeni sistemin sorumlusuna geç
+      if (kc && oldSys !== v) {
+        var oo = (p.systems.find(function (x) { return x.id === oldSys; }) || {}).owner, no = (p.systems.find(function (x) { return x.id === v; }) || {}).owner, cur = ownersOf(kc);
+        if (no && (!cur.length || (cur.length === 1 && cur[0] === oo))) { kc.owners = [no]; delete kc.owner; }
+      }
       if (lines) setPath(p, lines, plain.split('\n').map(function (x) { return x.trim(); }).filter(Boolean));
       if (txt) setPath(p, txt, plain.trim());
     }, { nav: el.hasAttribute('data-nav') || /^pages\./.test(b) });
@@ -1014,7 +1048,11 @@
       var p1 = plan(pid); if (!p1.systems.length) { openModal(pid, 'systems'); return; }
       var cid = uid(), curSel = p1.components.find(function (k) { return k.id === UI.dg[pid]; });
       var wantSys = a.getAttribute('data-sys');
-      patch(pid, function (p) { p.components.push({ id: cid, sys: wantSys || (curSel && curSel.sys) || p.systems[0].id, name: '', status: 'draft', rev: 'A', owners: st().me ? [st().me] : [], reqs: [], rules: [], clear: [], std: [], notes: '' }); });
+      patch(pid, function (p) {
+        var sid = wantSys || (curSel && curSel.sys) || p.systems[0].id, so = (p.systems.find(function (x) { return x.id === sid; }) || {}).owner;
+        // varsayılan sorumlu: sistemin sorumlusu; sistemde sorumlu yoksa kartı açan kişi
+        p.components.push({ id: cid, sys: sid, name: '', status: 'draft', rev: 'A', owners: so ? [so] : (st().me ? [st().me] : []), reqs: [], rules: [], clear: [], std: [], notes: '' });
+      });
       UI.dg[pid] = cid; UI.dgQ = ''; refresh(true);
       setTimeout(function () { var f = document.querySelector('.kb-plan-host .pl-comp .pl-ttl'); if (f) f.focus(); }, 60);
       return;
@@ -1270,8 +1308,7 @@
   function rClear() { document.querySelectorAll('.g-lab[data-gk],tr[data-mrow]').forEach(function (x) { x.style.boxShadow = ''; x.style.opacity = ''; }); }
   function groupOf(p, w) {
     if (w.phase && p.phases.some(function (x) { return x.id === w.phase; })) return w.phase;
-    var ph = p.phases.find(function (x) { return w.start && x.start && x.end && w.start >= x.start && w.start <= x.end; });
-    return ph ? ph.id : '';
+    return autoPhaseOf(p, w);
   }
   function move(list, from, to, before) {
     var i = list.findIndex(function (x) { return x.id === from; }); if (i < 0) return null;
@@ -1524,7 +1561,7 @@
     '.g-mol{position:absolute;inset:0;pointer-events:none}.g-mol i{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--gml,#8E8E8E);margin-left:-1px}' +
     '.g-head.wk .g-months div{border-left-color:transparent}' +
     '.g-grid{position:absolute;inset:0;display:flex;pointer-events:none}.g-grid div{border-left:1px solid var(--surface-subtle);box-sizing:border-box}' +
-    '.g-bar{min-width:6px;box-sizing:border-box;position:absolute;top:calc(50% - 10px);height:20px;border-radius:4px;display:flex;align-items:center;overflow:hidden;font-size:11px;font-weight:600;color:#fff;white-space:nowrap}.g-bar .fill{position:absolute;inset:0 auto 0 0;background:rgba(0,0,0,.22)}.g-bar .tx{position:relative;padding:0 8px}.g-bar.phase{top:calc(50% - 7px);height:14px;border-radius:3px;opacity:.9}' +
+    '.g-bar{min-width:6px;box-sizing:border-box;position:absolute;top:calc(50% - 10px);height:20px;border-radius:4px;display:flex;align-items:center;overflow:hidden;font-size:11px;font-weight:600;color:#fff;white-space:nowrap}.g-bar .fill{position:absolute;inset:0 auto 0 0;background:rgba(0,0,0,.22)}.g-bar .tx{position:relative;padding:0 8px}.g-bar.phase{top:calc(50% - 7px);height:14px;border-radius:3px;opacity:.75;background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.38) 0 4px,transparent 4px 9px)!important}' +
     '.g-ms{position:absolute;top:calc(50% - 8px);width:16px;height:16px;transform:translateX(-8px) rotate(45deg);border:2px solid var(--surface-page);box-shadow:0 0 0 1px var(--text-secondary);z-index:1}.g-ms-l{position:absolute;top:calc(50% - 9px);font-size:11px;font-weight:600;white-space:nowrap}' +
     '.g-today{position:absolute;top:0;bottom:0;width:2px;background:#B9052D;z-index:1;pointer-events:none}.g-today-l{position:absolute;bottom:3px;transform:translateX(-50%);background:#B9052D;color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:3px;letter-spacing:.04em;z-index:2}' +
     '.g-head.wk .g-today-l{display:none}.g-wk.now{color:#fff;background:#B9052D;border-radius:3px;border-left-color:transparent}.g-head.wk{min-height:58px}.g-head.wk .g-months{height:30px}.g-head.wk .g-months div{justify-content:flex-start;padding-top:8px}.g-head .g-months b{font-weight:700}' +
@@ -1534,6 +1571,7 @@
     '.pl-sw{width:8px;height:8px;border-radius:2px;flex-shrink:0}' +
     '.g-meas .g-lab.ph{width:max-content!important}.g-meas .g-lab.ph .g-nm{white-space:nowrap;flex:none}' +
     '.g-colrs{position:absolute;top:0;bottom:0;right:-4px;width:8px;cursor:col-resize;z-index:5}.g-colrs::after{content:"";position:absolute;top:8px;bottom:8px;left:3px;width:2px;border-radius:1px;background:var(--border-strong);opacity:.6}.g-colrs:hover::after{background:#B9052D;opacity:1}body.pl-colrs,body.pl-colrs *{cursor:col-resize!important;user-select:none!important}' +
+    '.pl-tbl input.num.pl-bad,.pl-tbl input.num:invalid{outline:2px solid #B9052D;outline-offset:-2px;background:rgba(185,5,45,.06)}' +
     '.g-tg{border:0;background:transparent;color:var(--text-secondary);cursor:pointer;font-size:12px;width:18px;height:18px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;flex:none}.g-tg:hover{background:var(--surface-muted);color:var(--text-accent)}.g-tg-sp{width:18px;flex:none}.g-lab.wp{padding-left:12px}' +
     '.g-lab.tk{padding-left:44px;min-height:30px;font-size:12px;background:var(--surface-page)}.g-tl.tk{min-height:30px}.g-tkb{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0}.g-tk .g-nm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.g-tk .pl-dot{align-self:flex-start;margin-top:5px;flex:none}.g-lab small.g-tkd{margin-left:0;font-size:11px}.g-lab small.g-tkd.late{color:var(--text-accent);font-weight:600}' +
     '.g-tk{border:0;background:transparent;padding:0;margin:0;display:flex;align-items:center;gap:6px;flex:1;min-width:0;text-align:left;font:inherit;color:var(--text-primary);cursor:pointer}.g-tk:hover .g-nm{color:var(--text-accent);text-decoration:underline}.g-tk .g-nm.done{text-decoration:line-through;color:var(--text-muted)}' +
