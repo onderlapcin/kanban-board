@@ -741,7 +741,7 @@
 
     host.__sig = sig; host.__dirty = false;
     if (!sameView) { host.scrollTop = 0; host.__view = pid + '|' + sub; }
-    fixColMin(host); snapLines(host);
+    fixColMin(host); snapLines(host); stickHeads();
     var ng = host.querySelector('.g-wrap');
     if (ng) { if (sameView && gl != null) ng.scrollLeft = gl; else { var gt = host.querySelector('.g-today'), lab = host.querySelector('.g-lab'); if (gt) ng.scrollLeft = Math.max(0, gt.offsetLeft + (lab ? lab.offsetWidth : 0) - ng.clientWidth / 2); } }
   }
@@ -757,6 +757,25 @@
       });
     });
   }
+  // başlık satırını (ay / hafta) dondur: sayfa aşağı kayınca grafiğin üst kenarında kalır, grafik bitince onunla gider
+  function scrollTopOf(el) {
+    for (var p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      var oy = getComputedStyle(p).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight + 1) return p.getBoundingClientRect().top;
+    }
+    return 0;
+  }
+  function stickHeads() {
+    document.querySelectorAll('.gantt .g-wrap').forEach(function (w) {
+      var hs = w.querySelectorAll('.g-head'); if (!hs.length) return;
+      var r = w.getBoundingClientRect(), hh = hs[hs.length - 1].offsetHeight, top = scrollTopOf(w);
+      var off = Math.max(0, Math.min(top - r.top, r.height - hh - 40));
+      var v = off > 0 ? 'translateY(' + Math.round(off) + 'px)' : '';
+      hs.forEach(function (h) { if (h.style.transform !== v) { h.style.transform = v; h.classList.toggle('g-stuck', off > 0); } });
+    });
+  }
+  var stickR = false;
+  document.addEventListener('scroll', function () { if (stickR) return; stickR = true; requestAnimationFrame(function () { stickR = false; stickHeads(); }); }, true);
   var snapT = null;
   window.addEventListener('resize', function () { clearTimeout(snapT); snapT = setTimeout(function () { snapLines(document); }, 60); });
   if (window.ResizeObserver) { var snapRO = new ResizeObserver(function () { clearTimeout(snapT); snapT = setTimeout(function () { snapLines(document); }, 60); }); document.addEventListener('DOMContentLoaded', function () { snapRO.observe(document.body); }); if (document.body) snapRO.observe(document.body); }
@@ -1497,6 +1516,7 @@
     '.pl-legend i.hl{width:12px}.pl-legend i.hl.r{background:rgba(55,138,221,.3);box-shadow:inset 0 0 0 1px #378ADD}.pl-legend i.hl.d{background:rgba(29,158,117,.3);box-shadow:inset 0 0 0 1px #1D9E75}.pl-legend i.hl.d.half{background:repeating-linear-gradient(135deg,rgba(29,158,117,.45) 0 2px,transparent 2px 4px)}' +
     '.g-wk em{font-style:normal;position:relative;z-index:3;background:var(--surface-muted);padding:0 3px;border-radius:2px;line-height:14px}.g-wk.now em{background:none}.g-head .g-hols{z-index:4}' +
     '.g-mol i{border-left:0!important;width:2px!important;margin-left:-1px;background:var(--gml,#8E8E8E)}' +
+    '.g-head.g-stuck{box-shadow:0 1px 0 var(--border-default),0 4px 8px rgba(0,0,0,.06)}.g-lab.g-head{z-index:6}' +
     '.g-mol{position:absolute;inset:0;pointer-events:none}.g-mol i{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--gml,#8E8E8E);margin-left:-1px}' +
     '.g-head.wk .g-months div{border-left-color:transparent}' +
     '.g-grid{position:absolute;inset:0;display:flex;pointer-events:none}.g-grid div{border-left:1px solid var(--surface-subtle);box-sizing:border-box}' +
