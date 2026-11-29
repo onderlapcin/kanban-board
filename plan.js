@@ -542,7 +542,7 @@
         var key = PC ? PC + '-' + t.num : '', when = s0 ? (t.start && t.due ? fmtR(t.start, t.due) : (t.due ? 'Bitiş ' + fmtD(t.due) : 'Başl. ' + fmtD(t.start))) : 'Tarih yok';
         var tip = esc((key ? key + ' · ' : '') + (t.title || 'Başlıksız görev') + ' · ' + sd.label + ' · ' + when + (late ? ' · gecikti' : '') + (t.start ? '' : (t.due ? ' · başlangıç tarihi yok' : '')));
         var inner = '';
-        if (s0) { var a = xd(s0), b = xd(addDays(e0, 1)); inner = '<div class="g-bar g-task' + (done ? ' done' : '') + (late ? ' late' : '') + (t.start ? '' : ' nostart') + '" data-pa="task" data-id="' + esc(t.id) + '" title="' + tip + '" style="left:' + P(a) + ';width:' + P(b - a) + ';background:' + sd.color + '"></div>'; }
+        if (s0) { var a = xd(s0), b = xd(addDays(e0, 1)); inner = '<div class="g-bar g-task' + (DR ? ' g-ed' : '') + (done ? ' done' : '') + (late ? ' late' : '') + (t.start ? '' : ' nostart') + '" data-pa="task" data-id="' + esc(t.id) + '" data-bk="task" data-bid="' + esc(t.id) + '" data-s="' + esc(s0) + '" data-e="' + esc(e0) + '" title="' + tip + (DR ? ' · Kenarlardan çekerek uzat/kısalt, ortadan tutup kaydır · Tıkla: görevi aç' : '') + '" style="left:' + P(a) + ';width:' + P(b - a) + ';background:' + sd.color + '">' + (DR ? '<span class="g-h l" data-edge="s"></span><span class="g-h r" data-edge="e"></span>' : '') + '</div>'; }
         var lab = '<button type="button" class="g-tk" data-pa="task" data-id="' + esc(t.id) + '" title="' + tip + '"><span class="pl-dot" style="background:' + sd.color + '"></span><span class="g-tkb"><span class="g-nm' + (done ? ' done' : '') + '">' + esc(t.title || 'Başlıksız görev') + '</span><small class="g-tkd' + (late ? ' late' : '') + '">' + esc(when) + '</small></span></button>';
         return row(lab, 'tk', inner, null, null, null);
       }).join('');
@@ -1019,6 +1019,7 @@
     if (!pid) return;
     if (act === 'sub') { if (t.closest('[data-pa="task"]')) return; setSub(pid, a.getAttribute('data-id')); return; }
     if (act === 'gx') { e.preventDefault(); e.stopPropagation(); gxToggle(a.getAttribute('data-id')); refresh(true); return; }
+    if (act === 'task' && Date.now() - justDragged < 400) { e.stopPropagation(); e.preventDefault(); return; }
     if (act === 'task') { e.stopPropagation(); var ap2 = app(); if (ap2) ap2.setState({ openId: a.getAttribute('data-id') }); return; }
     if (act === 'modal') { openModal(pid, a.getAttribute('data-m')); return; }
     if (act === 'closem') { closeModal(); return; }
@@ -1259,7 +1260,7 @@
   document.addEventListener('dragend', function () { if (sdrag) { sdrag = null; sover = null; } clearMarks(); }, true);
 
   /* ---------- Gantt çubuklarını kenardan çekerek uzat / kısalt, ortadan kaydır ---------- */
-  var bdrag = null, btip = null;
+  var bdrag = null, btip = null, justDragged = 0;
   function barTip(txt, x, y) {
     if (!btip) { btip = document.createElement('div'); btip.className = 'pl-btip'; document.body.appendChild(btip); }
     btip.textContent = txt; btip.style.display = 'block'; var bw = btip.offsetWidth; btip.style.left = (x + 14 + bw > window.innerWidth - 8 ? Math.max(8, x - 14 - bw) : x + 14) + 'px'; btip.style.top = Math.max(8, y - 34) + 'px';
@@ -1297,6 +1298,12 @@
     if (!d.r) return;   // sadece tıklandı (çift tık için DOM'u yenileme)
     if (d.r[0] === d.s && d.r[1] === d.e) { refresh(true); return; }
     var s = d.r[0], en = d.r[1];
+    if (d.kind === 'task') {   // görev: tarihler uygulama durumunda (görev kaydı) tutulur
+      justDragged = Date.now();
+      var A = window.__kbApp; if (A && A.update) A.update(d.id, { start: s, due: en });
+      return;
+    }
+    justDragged = Date.now();
     patch(d.pid, function (p) { var L = d.kind === 'phase' ? p.phases : p.wps, it = L.find(function (x) { return x.id === d.id; }); if (it) { it.start = s; it.end = en; } }, { render: true });
     if (UI.modal) renderModal();
   }
@@ -1404,7 +1411,7 @@
 
   /* ---------- Gantt: faz / iş paketi adına (ya da çubuğuna) çift tıkla, adı düzenle ---------- */
   document.addEventListener('dblclick', function (e) {
-    var t = e.target.closest && e.target.closest('.kb-plan-host .g-lab[data-gk="wp"], .kb-plan-host .g-lab[data-gk="phase"], .kb-plan-host .g-bar[data-bk]'); if (!t) return;
+    var t = e.target.closest && e.target.closest('.kb-plan-host .g-lab[data-gk="wp"], .kb-plan-host .g-lab[data-gk="phase"], .kb-plan-host .g-bar[data-bk]'); if (!t || t.getAttribute('data-bk') === 'task') return;
     var pid = pidOf(t); if (!pid || !canEdit(pid)) return;
     var kind = t.getAttribute('data-gk') || t.getAttribute('data-bk'), id = t.getAttribute('data-gid') || t.getAttribute('data-bid');
     var lab = t.classList.contains('g-lab') ? t : t.closest('.g-tl').previousElementSibling;
@@ -1575,6 +1582,7 @@
     '.g-tg{border:0;background:transparent;color:var(--text-secondary);cursor:pointer;font-size:12px;width:18px;height:18px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;flex:none}.g-tg:hover{background:var(--surface-muted);color:var(--text-accent)}.g-tg-sp{width:18px;flex:none}.g-lab.wp{padding-left:12px}' +
     '.g-lab.tk{padding-left:44px;min-height:30px;font-size:12px;background:var(--surface-page)}.g-tl.tk{min-height:30px}.g-tkb{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0}.g-tk .g-nm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.g-tk .pl-dot{align-self:flex-start;margin-top:5px;flex:none}.g-lab small.g-tkd{margin-left:0;font-size:11px}.g-lab small.g-tkd.late{color:var(--text-accent);font-weight:600}' +
     '.g-tk{border:0;background:transparent;padding:0;margin:0;display:flex;align-items:center;gap:6px;flex:1;min-width:0;text-align:left;font:inherit;color:var(--text-primary);cursor:pointer}.g-tk:hover .g-nm{color:var(--text-accent);text-decoration:underline}.g-tk .g-nm.done{text-decoration:line-through;color:var(--text-muted)}' +
+    '.g-bar.g-task.g-ed{cursor:grab}.g-bar.g-task .g-h{width:6px}.g-bar.g-task.g-drag{opacity:1;box-shadow:0 2px 8px rgba(0,0,0,.3)}' +
     '.g-bar.g-task{top:calc(50% - 6px);height:12px;border-radius:3px;cursor:pointer;opacity:.85}.g-bar.g-task:hover{opacity:1;box-shadow:0 1px 4px rgba(0,0,0,.25)}.g-bar.g-task.done{opacity:.45}.g-bar.g-task.late{box-shadow:0 0 0 2px #B9052D}.g-bar.g-task.nostart{border-radius:3px 6px 6px 3px}' +
     '.g-bar.g-ed{cursor:grab;touch-action:none}.g-bar.g-drag{cursor:grabbing;box-shadow:0 2px 8px rgba(0,0,0,.25);z-index:2;opacity:.92}' +
     '.g-h{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:1}.g-h.l{left:0}.g-h.r{right:0}.g-h::after{content:"";position:absolute;top:3px;bottom:3px;width:3px;border-radius:2px;background:rgba(255,255,255,.85);opacity:0;transition:opacity .1s}.g-h.l::after{left:2px}.g-h.r::after{right:2px}.g-bar.g-ed:hover .g-h::after,.g-bar.g-drag .g-h::after{opacity:1}' +
