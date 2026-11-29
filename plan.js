@@ -436,6 +436,9 @@
     p.phases.forEach(function (x) { if (x.start) a.push(x.start); if (x.end) b.push(x.end); });
     p.wps.forEach(function (x) { if (x.start) a.push(x.start); if (x.end) b.push(x.end); });
     p.milestones.forEach(function (x) { if (x.date) { a.push(x.date.slice(0, 7)); b.push(x.date.slice(0, 7)); } });
+    // iş paketlerine bağlı görevlerin tarihleri de takvime dahil (Gantt'ta görev satırı kesilmesin)
+    var wids = {}; p.wps.forEach(function (w) { wids[w.id] = 1; });
+    (st().tasks || []).forEach(function (t) { if (!t.wp || !wids[t.wp]) return; [t.start, t.due].forEach(function (d) { if (d) { a.push(d); b.push(d); } }); });
     // takvim, proje tarihleriyle birlikte tüm faz/iş paketi/kilometre taşlarını kapsar (biri dışarı taşsa da kesilmez)
     if (p.info.start) a.push(p.info.start); if (p.info.end) b.push(p.info.end);
     a = a.map(function (v) { return String(v).slice(0, 7); }).sort(); b = b.map(function (v) { return String(v).slice(0, 7); }).sort();
@@ -515,7 +518,7 @@
         var tip = esc((key ? key + ' · ' : '') + (t.title || 'Başlıksız görev') + ' · ' + sd.label + ' · ' + when + (late ? ' · gecikti' : '') + (t.start ? '' : (t.due ? ' · başlangıç tarihi yok' : '')));
         var inner = '';
         if (s0) { var a = xd(s0), b = xd(addDays(e0, 1)); inner = '<div class="g-bar g-task' + (done ? ' done' : '') + (late ? ' late' : '') + (t.start ? '' : ' nostart') + '" data-pa="task" data-id="' + esc(t.id) + '" title="' + tip + '" style="left:' + P(a) + ';width:' + P(b - a) + ';background:' + sd.color + '"></div>'; }
-        var lab = '<button type="button" class="g-tk" data-pa="task" data-id="' + esc(t.id) + '" title="' + tip + '"><span class="pl-dot" style="background:' + sd.color + '"></span><span class="g-nm' + (done ? ' done' : '') + '">' + esc(t.title || 'Başlıksız görev') + '</span></button><small' + (late ? ' class="late"' : '') + '>' + esc(when) + '</small>';
+        var lab = '<button type="button" class="g-tk" data-pa="task" data-id="' + esc(t.id) + '" title="' + tip + '"><span class="pl-dot" style="background:' + sd.color + '"></span><span class="g-tkb"><span class="g-nm' + (done ? ' done' : '') + '">' + esc(t.title || 'Başlıksız görev') + '</span><small class="g-tkd' + (late ? ' late' : '') + '">' + esc(when) + '</small></span></button>';
         return row(lab, 'tk', inner, null, null, null);
       }).join('');
     }
@@ -1532,7 +1535,7 @@
     '.g-meas .g-lab.ph{width:max-content!important}.g-meas .g-lab.ph .g-nm{white-space:nowrap;flex:none}' +
     '.g-colrs{position:absolute;top:0;bottom:0;right:-4px;width:8px;cursor:col-resize;z-index:5}.g-colrs::after{content:"";position:absolute;top:8px;bottom:8px;left:3px;width:2px;border-radius:1px;background:var(--border-strong);opacity:.6}.g-colrs:hover::after{background:#B9052D;opacity:1}body.pl-colrs,body.pl-colrs *{cursor:col-resize!important;user-select:none!important}' +
     '.g-tg{border:0;background:transparent;color:var(--text-secondary);cursor:pointer;font-size:12px;width:18px;height:18px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;flex:none}.g-tg:hover{background:var(--surface-muted);color:var(--text-accent)}.g-tg-sp{width:18px;flex:none}.g-lab.wp{padding-left:12px}' +
-    '.g-lab.tk{padding-left:44px;min-height:30px;font-size:12px;background:var(--surface-page)}.g-tl.tk{min-height:30px}.g-lab.tk small.late{color:var(--text-accent);font-weight:600}' +
+    '.g-lab.tk{padding-left:44px;min-height:30px;font-size:12px;background:var(--surface-page)}.g-tl.tk{min-height:30px}.g-tkb{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0}.g-tk .g-nm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.g-tk .pl-dot{align-self:flex-start;margin-top:5px;flex:none}.g-lab small.g-tkd{margin-left:0;font-size:11px}.g-lab small.g-tkd.late{color:var(--text-accent);font-weight:600}' +
     '.g-tk{border:0;background:transparent;padding:0;margin:0;display:flex;align-items:center;gap:6px;flex:1;min-width:0;text-align:left;font:inherit;color:var(--text-primary);cursor:pointer}.g-tk:hover .g-nm{color:var(--text-accent);text-decoration:underline}.g-tk .g-nm.done{text-decoration:line-through;color:var(--text-muted)}' +
     '.g-bar.g-task{top:calc(50% - 6px);height:12px;border-radius:3px;cursor:pointer;opacity:.85}.g-bar.g-task:hover{opacity:1;box-shadow:0 1px 4px rgba(0,0,0,.25)}.g-bar.g-task.done{opacity:.45}.g-bar.g-task.late{box-shadow:0 0 0 2px #B9052D}.g-bar.g-task.nostart{border-radius:3px 6px 6px 3px}' +
     '.g-bar.g-ed{cursor:grab;touch-action:none}.g-bar.g-drag{cursor:grabbing;box-shadow:0 2px 8px rgba(0,0,0,.25);z-index:2;opacity:.92}' +
