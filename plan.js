@@ -514,13 +514,15 @@
         var now = T0 >= dd && T0 < nx;
         weeks += '<span class="g-wk' + (now ? ' now' : '') + '"' + (now ? ' title="Bu hafta"' : '') + ' style="left:' + P(a1) + ';width:' + P(b1 - a1) + '"><em>H' + isoW(dd) + '</em></span>';
       }
-      var fm = mondayOf(gs); if (fm < gs) fm = addDays(fm, 7);
-      var L0 = xd(fm), LW = W - L0;
+      // desen, takvim başlangıcından önceki pazartesiden başlar; yarım ilk hafta da gün çizgisi alır (kenarda kırpılır)
+      var fm0 = mondayOf(gs), off = fm0 < gs ? wdc(fm0, gs) * dpx : 0;
+      var L0 = -off, LW = W + off;
       if (LW > 0) {
         var per = 5 * dpx / LW * 100, q = function (k) { return (per * k / 5).toFixed(5) + '%'; };
         var solid = 'repeating-linear-gradient(to right,var(--gwl) 0,var(--gwl) 1px,transparent 1px,transparent ' + q(5) + ')';
         var dash = 'repeating-linear-gradient(to right,transparent 0' + [1, 2, 3, 4].map(function (k) { return ',transparent ' + q(k) + ',var(--gdl) ' + q(k) + ',var(--gdl) calc(' + q(k) + ' + 1px),transparent calc(' + q(k) + ' + 1px)'; }).join('') + ',transparent ' + q(5) + ')';
-        wlayer = '<div class="g-wkl" style="left:' + P(L0) + ';background-image:' + solid + '"></div><div class="g-dyl" style="left:' + P(L0) + ';background-image:' + dash + '"></div>';
+        var lp = (L0 / W * 100).toFixed(4) + '%';
+        wlayer = '<div class="g-glc"><div class="g-wkl" style="left:' + lp + ';background-image:' + solid + '"></div><div class="g-dyl" style="left:' + lp + ';background-image:' + dash + '"></div></div>';
       }
     }
     var T = todayStr(), tx = xd(T), showT = T >= gs && T < ge && tx >= 0 && tx <= W;
@@ -1582,7 +1584,7 @@
     '.g-head.wk .g-today-l{display:none}.g-wk.now{color:#fff;background:#B9052D;border-radius:3px;border-left-color:transparent}.g-head.wk{min-height:58px}.g-head.wk .g-months{height:30px}.g-head.wk .g-months div{justify-content:flex-start;padding-top:8px}.g-head .g-months b{font-weight:700}' +
     '.g-weeks{position:absolute;left:0;right:0;bottom:0;height:24px;border-top:1px solid var(--border-default)}.g-wk{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;letter-spacing:0;color:var(--text-muted);border-left:1px solid var(--border-default);box-sizing:border-box;overflow:hidden}' +
     '.gantt{--gwl:var(--border-default);--gdl:var(--border-default);--gwe:rgba(0,0,0,.035)}html[data-theme="dark"] .gantt{--gwe:rgba(255,255,255,.035)}' +
-    '.g-wkl,.g-dyl{position:absolute;top:0;bottom:0;right:0;pointer-events:none}.g-dyl{-webkit-mask-image:repeating-linear-gradient(to bottom,#000 0,#000 3px,transparent 3px,transparent 6px);mask-image:repeating-linear-gradient(to bottom,#000 0,#000 3px,transparent 3px,transparent 6px);opacity:.8}' +
+    '.g-glc{position:absolute;inset:0;overflow:hidden;pointer-events:none}.g-wkl,.g-dyl{position:absolute;top:0;bottom:0;right:0;pointer-events:none}.g-dyl{-webkit-mask-image:repeating-linear-gradient(to bottom,#000 0,#000 3px,transparent 3px,transparent 6px);mask-image:repeating-linear-gradient(to bottom,#000 0,#000 3px,transparent 3px,transparent 6px);opacity:.8}' +
     '.pl-sw{width:8px;height:8px;border-radius:2px;flex-shrink:0}' +
     '.g-meas .g-lab.ph{width:max-content!important}.g-meas .g-lab.ph .g-nm{white-space:nowrap;flex:none}' +
     '.g-colrs{position:absolute;top:0;bottom:0;right:-4px;width:8px;cursor:col-resize;z-index:5}.g-colrs::after{content:"";position:absolute;top:8px;bottom:8px;left:3px;width:2px;border-radius:1px;background:var(--border-strong);opacity:.6}.g-colrs:hover::after{background:#B9052D;opacity:1}body.pl-colrs,body.pl-colrs *{cursor:col-resize!important;user-select:none!important}' +
