@@ -7,6 +7,7 @@
     ['#1E5AA8','#fff'],['#6A4C93','#fff'],['#2E8B57','#fff'],['#00897B','#fff'],['#C2185B','#fff'],['#F2A900','#000'],
     ['#F4B6C2','#000'],['#FFCBA4','#000'],['#FFE29A','#000'],['#B8E0C8','#000'],['#B5D8F5','#000'],['#C9B6E4','#000'],['#D9C7B8','#000'],['#CFD8DC','#000']];
   var MON = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
+  var MONF = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
   var PAGE = {
     overview: { label: 'Genel Bakış', icon: 'over' },
     board: { label: 'Görev Panosu', icon: 'board', desc: 'Günlük görev takibi (Kanban)' },
@@ -415,12 +416,15 @@
     var months = '', grid = '';
     for (var i = 0; i < nm; i++) {
       var mi = m0 + i, y = Math.floor(mi / 12), mo = mi % 12, mw = wdc(mStart(mi), mStart(mi + 1)) * dpx;
-      if (UI.zoom === 'month') months += '<div style="width:' + P(mw) + '"><span><b>' + MON[mo] + '</b>' + (mo === 0 || i === 0 ? ' ' + y : '') + '</span></div>';
+      if (UI.zoom === 'month') months += '<div style="width:' + P(mw) + '"><span><b>' + MONF[mo] + '</b>' + (mo === 0 || i === 0 ? ' ' + y : '') + '</span></div>';
       else if (mo % 3 === 0 || i === 0) { var span = Math.min(3 - (mo % 3), nm - i); months += '<div style="width:' + P(wdc(mStart(mi), mStart(mi + span)) * dpx) + '">' + (mo < 3 || i === 0 ? '<b>' + y + '</b>' : '&nbsp;') + '<span>Ç' + (Math.floor(mo / 3) + 1) + '</span></div>'; }
       grid += '<div style="width:' + P(mw) + ';' + (UI.zoom === 'quarter' && mo % 3 !== 0 ? 'border-left-color:transparent' : '') + '"></div>';
     }
     // ISO hafta numaraları + haftayı 5 iş gününe bölen çizgiler (hafta başı/bitişi düz, aradaki günler kesikli)
-    var weeks = '', wlayer = '';
+    var weeks = '', wlayer = '', mlines = '';
+    // ay sınırları: her ayın başladığı yerde belirgin, düz bir çizgi (başlıktan satırların altına kadar)
+    if (UI.zoom === 'month') for (var mj = 1; mj < nm; mj++) mlines += '<i style="left:' + P(xd(mStart(m0 + mj))) + '"></i>';
+    if (mlines) mlines = '<div class="g-mol">' + mlines + '</div>';
     if (UI.zoom === 'month') {
       var dd = mondayOf(gs), T0 = todayStr();
       for (; dd < ge; dd = addDays(dd, 7)) {
@@ -440,7 +444,7 @@
     var T = todayStr(), tx = xd(T), showT = tx >= 0 && tx <= W;
     var today = showT ? '<div class="g-today" style="left:' + P(tx) + '"></div>' : '';
     var DR = canEdit(pid);
-    function row(lab, cls, inner, dk, id, grp, ci, li) { if (li === undefined && dk) li = liveOf(pid + ':' + (dk === 'phase' ? 'phases' : 'wps') + ':' + id); return '<div class="g-lab ' + cls + (ci ? ' pl-chg' : '') + (li ? ' pl-live' : '') + '"' + (ci || li ? ' style="' + (ci ? '--cc:' + ci.bg + ';' : '') + (li ? '--lc:' + li.bg + ';' : '') + '"' : '') + '' + (dk ? ' data-gk="' + dk + '" data-gid="' + esc(id) + '" data-grp="' + esc(grp || '') + '"' + (DR ? ' draggable="true" title="Çift tıkla: adı düzenle · Sürükle: sırala"' : '') : (grp != null ? ' data-gk="grp" data-grp="' + esc(grp) + '"' : '')) + '>' + (dk && DR ? '<span class="g-grip" aria-hidden="true">⋮⋮</span>' : '') + lab + chgAv(ci, true) + liveAv(li, true) + '</div><div class="g-tl ' + cls + '"><div class="g-grid">' + grid + '</div>' + wlayer + today + inner + '</div>'; }
+    function row(lab, cls, inner, dk, id, grp, ci, li) { if (li === undefined && dk) li = liveOf(pid + ':' + (dk === 'phase' ? 'phases' : 'wps') + ':' + id); return '<div class="g-lab ' + cls + (ci ? ' pl-chg' : '') + (li ? ' pl-live' : '') + '"' + (ci || li ? ' style="' + (ci ? '--cc:' + ci.bg + ';' : '') + (li ? '--lc:' + li.bg + ';' : '') + '"' : '') + '' + (dk ? ' data-gk="' + dk + '" data-gid="' + esc(id) + '" data-grp="' + esc(grp || '') + '"' + (DR ? ' draggable="true" title="Çift tıkla: adı düzenle · Sürükle: sırala"' : '') : (grp != null ? ' data-gk="grp" data-grp="' + esc(grp) + '"' : '')) + '>' + (dk && DR ? '<span class="g-grip" aria-hidden="true">⋮⋮</span>' : '') + lab + chgAv(ci, true) + liveAv(li, true) + '</div><div class="g-tl ' + cls + '"><div class="g-grid">' + grid + '</div>' + wlayer + mlines + today + inner + '</div>'; }
     function bar(w, color) {
       if (!w.start) return '';
       var a = xd(w.start), b = xd(addDays(w.end || w.start, 1));
@@ -449,7 +453,7 @@
     function wpRow(w, color, grp) { return row('<span class="pl-chip">' + esc(w.code || 'WP') + '</span><span class="g-nm">' + esc(w.name || '') + '</span><small>%' + (+w.pct || 0) + '</small>', 'wp', bar(w, color), 'wp', w.id, grp, chgOf(pid, 'timeline', w)); }
     var glw = 0; try { glw = +localStorage.getItem('kb-glw') || 0; } catch (x) {}
     var h = '<div class="gantt"' + (glw ? ' style="--glw:' + glw + 'px"' : '') + '><div class="g-wrap"><div class="g-tbl" data-gs="' + gs + '" data-ge="' + ge + '" style="grid-template-columns:max-content minmax(' + W + 'px,1fr)">';
-    h += '<div class="g-lab g-head' + (weeks ? ' wk' : '') + '">Faz / iş paketi<span class="g-colrs" title="Sürükleyerek sütun genişliğini ayarla" aria-hidden="true"></span></div><div class="g-tl g-head' + (weeks ? ' wk' : '') + '"><div class="g-months">' + months + '</div>' + (weeks ? '<div class="g-weeks">' + weeks + '</div>' : '') + (showT ? '<div class="g-today-l" style="left:' + P(tx) + '">BUGÜN</div>' : '') + '</div>';
+    h += '<div class="g-lab g-head' + (weeks ? ' wk' : '') + '">Faz / iş paketi<span class="g-colrs" title="Sürükleyerek sütun genişliğini ayarla" aria-hidden="true"></span></div><div class="g-tl g-head' + (weeks ? ' wk' : '') + '"><div class="g-months">' + months + '</div>' + (weeks ? '<div class="g-weeks">' + weeks + '</div>' : '') + mlines + (showT ? '<div class="g-today-l" style="left:' + P(tx) + '">BUGÜN</div>' : '') + '</div>';
     var msCi = null, msLi = null; p.milestones.forEach(function (m) { var c = chgOf(pid, 'timeline', m); if (c && (!msCi || c.at > msCi.at)) msCi = c; msLi = msLi || liveOf(pid + ':milestones:' + m.id); });
     if (p.milestones.length) h += row('Kilometre taşları', 'ph', p.milestones.filter(function (m) { return m.date; }).map(function (m) { var xx = xd(m.date); return '<span class="g-ms" title="' + esc((m.code ? m.code + ' · ' : '') + (m.name || '') + ' · ' + fmtD(m.date)) + '" style="left:' + P(xx) + ';background:' + (m.done ? '#2E8B57' : 'var(--surface-page)') + '"></span><span class="g-ms-l" style="left:calc(' + P(xx) + ' + 12px)">' + esc(m.code || m.name || '') + '</span>'; }).join(''), null, null, null, msCi, msLi);
     var used = {};
@@ -1393,6 +1397,8 @@
     '.g-tl{position:relative;border-bottom:1px solid var(--surface-subtle);min-height:38px}.g-tl.ph{background:var(--surface-subtle)}' +
     '.g-head{position:sticky;top:0;z-index:3;background:var(--surface-muted)!important;min-height:46px;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--text-secondary);text-transform:uppercase}.g-lab.g-head{z-index:4}' +
     '.g-months{display:flex;height:100%}.g-months div{border-left:1px solid var(--border-default);display:flex;flex-direction:column;justify-content:center;padding-left:6px;font-size:11px;white-space:nowrap;box-sizing:border-box}' +
+    '.g-mol{position:absolute;inset:0;pointer-events:none}.g-mol i{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--gml,#8E8E8E);margin-left:-1px}' +
+    '.g-head.wk .g-months div{border-left-color:transparent}' +
     '.g-grid{position:absolute;inset:0;display:flex;pointer-events:none}.g-grid div{border-left:1px solid var(--surface-subtle);box-sizing:border-box}' +
     '.g-bar{min-width:6px;box-sizing:border-box;position:absolute;top:calc(50% - 10px);height:20px;border-radius:4px;display:flex;align-items:center;overflow:hidden;font-size:11px;font-weight:600;color:#fff;white-space:nowrap}.g-bar .fill{position:absolute;inset:0 auto 0 0;background:rgba(0,0,0,.22)}.g-bar .tx{position:relative;padding:0 8px}.g-bar.phase{top:calc(50% - 7px);height:14px;border-radius:3px;opacity:.9}' +
     '.g-ms{position:absolute;top:calc(50% - 8px);width:16px;height:16px;transform:translateX(-8px) rotate(45deg);border:2px solid var(--surface-page);box-shadow:0 0 0 1px var(--text-secondary);z-index:1}.g-ms-l{position:absolute;top:calc(50% - 9px);font-size:11px;font-weight:600;white-space:nowrap}' +
