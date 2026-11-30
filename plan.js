@@ -154,9 +154,11 @@
     var me = st().me; if (!me) return {};
     if (seen && seen.__me === me) return seen;
     try { seen = JSON.parse(localStorage.getItem('kb-pseen-' + me) || '{}') || {}; } catch (e) { seen = {}; }
-    try { seenBase = +localStorage.getItem('kb-pseen0-' + me) || 0; if (!seenBase) { seenBase = Date.now(); localStorage.setItem('kb-pseen0-' + me, String(seenBase)); } } catch (e) { seenBase = Date.now(); }
+    var synced = !window.__kb || !window.__kb.seenSynced || window.__kb.seenSynced(), tmp = false;
+    try { seenBase = +localStorage.getItem('kb-pseen0-' + me) || 0; if (!seenBase) { seenBase = Date.now(); if (synced) localStorage.setItem('kb-pseen0-' + me, String(seenBase)); else tmp = true; } } catch (e) { seenBase = Date.now(); }
     try { var g = +localStorage.getItem('kb-seen-' + me) || 0; if (g > seenBase) seenBase = g; } catch (e) {}
-    seen.__me = me; return seen;
+    if (!tmp) seen.__me = me;   // sunucu kaydı gelmeden varsayılan taban kalıcı yazılmaz; bir sonraki okumada tekrar denenir
+    return seen;
   }
   function seenAt(pid, page) { var m = loadSeen(); return Math.max(seenBase, m[pid + '|' + page] || 0); }
   function setSeen(pid, page, ts) {
@@ -1656,6 +1658,7 @@
   if (document.head) injectCss(); else document.addEventListener('DOMContentLoaded', injectCss);
 
   window.__kbPlan = {
+    resetSeen: function () { seen = null; refresh(true); },
     tick: function () { start(); refresh(); },
     getSub: getSub, setSub: setSub, navFor: navFor,
     hasBoard: function (pid) { return hasPage(pid, 'board'); },

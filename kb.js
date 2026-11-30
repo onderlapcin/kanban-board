@@ -170,6 +170,77 @@
     return session;
   })();
 
+  /* ---------- "Görüldü" durumunu cihazlar arasında eşitle (public.user_seen, kullanıcı başına tek satır) ----------
+     Uygulama bu bilgiyi localStorage'da tutar (kb-seen-, kb-seenids-, kb-pseen-, kb-pseen0- + kullanıcı kimliği).
+     Burada o anahtarlar sunucudaki kayıtla birleştirilir: zaman damgalarında büyük olan kazanır,
+     ilk ziyaret tabanı (kb-pseen0) için küçük olan. */
+  var SEEN_KEYS = ['kb-seen-', 'kb-seenids-', 'kb-pseen-', 'kb-pseen0-'];
+  var seenUid = null, seenPushT = null, seenPullAt = 0, seenBusy = false, seenWriting = false, seenDone = false;
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function jget(k) { try { return JSON.parse(lsGet(k) || '{}') || {}; } catch (e) { return {}; } }
+  function seenLocal(uid) {
+    return { seen: +lsGet('kb-seen-' + uid) || 0, base0: +lsGet('kb-pseen0-' + uid) || 0, ids: jget('kb-seenids-' + uid), pseen: jget('kb-pseen-' + uid) };
+  }
+  function maxMap(a, b) { var o = {}; [a || {}, b || {}].forEach(function (m) { for (var k in m) { var v = +m[k] || 0; if (v > (o[k] || 0)) o[k] = v; } }); return o; }
+  function prune(m, floor) { var o = {}; for (var k in m) if (m[k] > floor) o[k] = m[k]; return o; }
+  function seenMerge(a, b) {
+    var seen = Math.max(a.seen || 0, b.seen || 0);
+    var b0 = [a.base0, b.base0].filter(function (x) { return x > 0; }); b0 = b0.length ? Math.min.apply(null, b0) : 0;
+    var pfloor = Math.max(seen, b0);
+    return { seen: seen, base0: b0, ids: prune(maxMap(a.ids, b.ids), seen), pseen: prune(maxMap(a.pseen, b.pseen), pfloor) };
+  }
+  function seenWriteLocal(uid, d) {
+    seenWriting = true;
+    try {
+      if (d.seen) localStorage.setItem('kb-seen-' + uid, String(d.seen));
+      if (d.base0) localStorage.setItem('kb-pseen0-' + uid, String(d.base0));
+      localStorage.setItem('kb-seenids-' + uid, JSON.stringify(d.ids));
+      localStorage.setItem('kb-pseen-' + uid, JSON.stringify(d.pseen));
+    } catch (e) {}
+    seenWriting = false;
+  }
+  async function seenRemote(c, uid) {
+    var r = await c.from('user_seen').select('data').eq('user_id', uid).maybeSingle();
+    if (r.error) throw r.error;
+    return (r.data && r.data.data) || null;
+  }
+  function seenChanged(a, b) { return JSON.stringify(a) !== JSON.stringify(b); }
+  function seenNotify() {
+    // uygulama ve plan sayfaları önbelleklerini bıraksın, yeniden çizilsin
+    try { if (window.__kbApp) window.__kbApp._seenMe = null; } catch (e) {}
+    rerender();
+    try { if (window.__kbPlan && window.__kbPlan.resetSeen) window.__kbPlan.resetSeen(); } catch (e) {}
+  }
+  async function seenSync(push) {
+    var c = client(); if (!c || !session || noAccess || seenBusy) return;
+    var uid = session.user.id; seenUid = uid; seenBusy = true;
+    try {
+      var loc = seenLocal(uid), rem = await seenRemote(c, uid), m = seenMerge(loc, rem || {});
+      if (seenChanged(m, loc)) { seenWriteLocal(uid, m); seenNotify(); }
+      if (push || !rem || seenChanged(m, rem)) {
+        var u = await c.from('user_seen').upsert({ user_id: uid, data: m, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+        if (u.error) throw u.error;
+      }
+      seenPullAt = Date.now();
+    } catch (e) { /* tablo yoksa ya da ağ hatasıysa sessizce yerel çalışmaya devam */ }
+    seenBusy = false;
+    if (!seenDone) { seenDone = true; seenNotify(); }
+  }
+  function seenSchedule() { clearTimeout(seenPushT); seenPushT = setTimeout(function () { seenSync(true); }, 2000); }
+  try {
+    var _setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      _setItem.call(this, k, v);
+      if (!seenWriting && this === window.localStorage && typeof k === 'string' && seenUid && k.slice(-seenUid.length) === seenUid &&
+          SEEN_KEYS.some(function (p) { return k.indexOf(p) === 0 && k.length === p.length + seenUid.length; })) seenSchedule();
+    };
+  } catch (e) {}
+  ready.then(function () { if (session && !noAccess) { seenUid = session.user.id; seenSync(false); } else seenDone = true; });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { if (seenPushT) { clearTimeout(seenPushT); seenPushT = null; seenSync(true); } }
+    else if (Date.now() - seenPullAt > 15000) seenSync(false);
+  });
+
   // Kullanıcı adıyla kayıtlar, e-posta gönderilmeyen bu alan adı altında tutulur.
   var USER_DOMAIN = String(C.USERNAME_DOMAIN || 'users.onderlapcin.github.io').toLowerCase();
   function rawEmail() { return String((session && session.user && session.user.email) || '').toLowerCase(); }
@@ -431,6 +502,7 @@
     authError: authError,
     ready: ready,
     hasNoAccess: function () { return noAccess; },
+    seenSynced: function () { return seenDone; },   // sunucudaki "görüldü" kaydı ilk kez çekildi mi
     isDark: function () { return theme === 'dark'; },
     isSideHidden: function () {
       if (isPhone()) return !phoneSideOpen;
