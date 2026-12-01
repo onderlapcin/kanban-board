@@ -431,14 +431,14 @@
     h += '<div class="pl-box">' + secT('Kapsamımız: iş paketleri', editBtn('wps', p.wps.length ? 'Düzenle' : '+ Ekle', pid)) + (p.wps.length ? '<div class="pl-list">' + p.wps.map(function (w) {
       var nt = tasksOf(pid).filter(function (t) { return t.wp === w.id && t.status !== doneId(pid); }).length;
       var ci = chgOf(pid, 'overview', w), li = liveOf(pid + ':wps:' + w.id);
-      return '<div' + chgAttr(ci, 'pl-it', li) + '>' + (ci ? chgAv(ci) : liveAv(li)) + '<span class="pl-chip">' + esc(w.code || 'WP') + '</span><span class="pl-t"><b>' + esc(w.name || '') + '</b><small>' + (w.start ? fmtR(w.start, w.end) + ' · ' : '') + esc(pname(w.owner)) + (nt ? ' · ' + nt + ' açık görev' : '') + '</small><span class="pl-bar"><span style="width:' + wpProg(w) + '%"></span></span></span><b class="sm nowrap">%' + wpProg(w) + '</b></div>';
+      return '<div' + chgAttr(ci, 'pl-it', li) + '>' + (ci ? chgAv(ci) : liveAv(li)) + '<span class="pl-chip">' + esc(w.code || 'WP') + '</span><span class="pl-t"><b>' + esc(w.name || '') + '</b><small>' + (w.start ? fmtR(w.start, w.end) + ' · ' : '') + esc(onames(w)) + (nt ? ' · ' + nt + ' açık görev' : '') + '</small><span class="pl-bar"><span style="width:' + wpProg(w) + '%"></span></span></span><b class="sm nowrap">%' + wpProg(w) + '</b></div>';
     }).join('') + '</div>' : '<div class="pl-muted">Projede yapmakla görevli olduğumuz işleri (iş paketleri) ekle.</div>' + (E ? '<div class="pl-row g8"><button type="button" class="pl-btn sm" data-pa="wpsStd">Hazır iş paketlerini ekle</button><span class="pl-muted sm">Mimari, paketleme, simülasyon, komponent tasarımı, DFMEA, prototip/test</span></div>' : '')) + '</div></div>';
     // sistemler
     h += '<div class="pl-box">' + secT('Sistemler', editBtn('systems', p.systems.length ? 'Düzenle' : '+ Ekle', pid)) + (p.systems.length ? '<div class="pl-scroll"><table class="pl-tbl"><thead><tr><th>Sistem</th><th>Sorumlu</th><th class="num">Komponent</th><th class="num">Açık görev</th><th>Tasarım durumu</th></tr></thead><tbody>' + p.systems.map(function (sy) {
       var ks = p.components.filter(function (k) { return k.sys === sy.id; });
       var ot = tasksOf(pid).filter(function (t) { return t.sys === sy.id && t.status !== doneId(pid); }).length;
       var ci = chgOf(pid, 'overview', sy), li = liveOf(pid + ':systems:' + sy.id);
-      return '<tr' + chgAttr(ci, '', li) + '><td><span class="pl-row g8">' + chgAv(ci, true) + liveAv(li, true) + '<b class="fw5">' + esc(sy.name || '') + '</b></span></td><td><span class="pl-row g8">' + avatar(sy.owner, 22) + '<span class="sm">' + esc(pname(sy.owner)) + '</span></span></td><td class="num">' + ks.length + '</td><td class="num">' + ot + '</td><td>' + (ks.length ? ks.map(function (k) { return pill(DSTAT[k.status || 'draft']); }).join(' ') : '<span class="pl-muted sm">—</span>') + '</td></tr>';
+      return '<tr' + chgAttr(ci, '', li) + '><td><span class="pl-row g8">' + chgAv(ci, true) + liveAv(li, true) + '<b class="fw5">' + esc(sy.name || '') + '</b></span></td><td><span class="pl-row g8">' + ownersOf(sy).map(function (id) { return avatar(id, 22); }).join('') + '<span class="sm">' + esc(onames(sy)) + '</span></span></td><td class="num">' + ks.length + '</td><td class="num">' + ot + '</td><td>' + (ks.length ? ks.map(function (k) { return pill(DSTAT[k.status || 'draft']); }).join(' ') : '<span class="pl-muted sm">—</span>') + '</td></tr>';
     }).join('') + '</tbody></table></div>' : '<div class="pl-muted">Projede üzerinde çalıştığımız sistemleri ekle (ör. batarya termal yönetimi, HVAC).</div>') + '</div>';
     return h + '</div>';
   }
@@ -534,7 +534,7 @@
     function bar(w, color) {
       if (!w.start) return '';
       var a = xd(w.start), b = xd(addDays(w.end || w.start, 1));
-      return '<div class="g-bar' + (DR ? ' g-ed' : '') + '" data-bk="wp" data-bid="' + esc(w.id) + '" data-s="' + esc(w.start) + '" data-e="' + esc(w.end || w.start) + '" title="' + esc((w.code ? w.code + ' · ' : '') + (w.name || '') + ' · %' + wpProg(w) + ' · ' + fmtR(w.start, w.end) + (DR ? ' · Kenarlardan çekerek uzat/kısalt, ortadan tutup kaydır (günlük) · Çift tıkla: adı düzenle' : '')) + '" style="left:' + P(a) + ';width:' + P(b - a) + ';background:' + color + '"><span class="fill" style="width:' + wpProg(w) + '%"></span><span class="tx">' + (b - a > 110 ? esc(pname(w.owner)) : '') + '</span>' + (DR ? '<span class="g-h l" data-edge="s"></span><span class="g-h r" data-edge="e"></span>' : '') + '</div>';
+      return '<div class="g-bar' + (DR ? ' g-ed' : '') + '" data-bk="wp" data-bid="' + esc(w.id) + '" data-s="' + esc(w.start) + '" data-e="' + esc(w.end || w.start) + '" title="' + esc((w.code ? w.code + ' · ' : '') + (w.name || '') + ' · %' + wpProg(w) + ' · ' + fmtR(w.start, w.end) + (DR ? ' · Kenarlardan çekerek uzat/kısalt, ortadan tutup kaydır (günlük) · Çift tıkla: adı düzenle' : '')) + '" style="left:' + P(a) + ';width:' + P(b - a) + ';background:' + color + '"><span class="fill" style="width:' + wpProg(w) + '%"></span><span class="tx">' + (b - a > 110 ? esc(onames(w)) : '') + '</span>' + (DR ? '<span class="g-h l" data-edge="s"></span><span class="g-h r" data-edge="e"></span>' : '') + '</div>';
     }
     var STS = statuses(pid), STM = {}; STS.forEach(function (x) { STM[x.id] = x; });
     var DID = doneId(pid), PC = (proj(pid) || {}).code || '';
@@ -547,7 +547,7 @@
         var tip = esc((key ? key + ' · ' : '') + (t.title || 'Başlıksız görev') + ' · ' + sd.label + ' · ' + when + (late ? ' · gecikti' : '') + (t.start ? '' : (t.due ? ' · başlangıç tarihi yok' : '')));
         var inner = '';
         if (s0) { var a = xd(s0), b = xd(addDays(e0, 1)); inner = '<div class="g-bar g-task' + (DR ? ' g-ed' : '') + (done ? ' done' : '') + (late ? ' late' : '') + (t.start ? '' : ' nostart') + '" data-pa="task" data-id="' + esc(t.id) + '" data-bk="task" data-bid="' + esc(t.id) + '" data-s="' + esc(s0) + '" data-e="' + esc(e0) + '" title="' + tip + (DR ? ' · Kenarlardan çekerek uzat/kısalt, ortadan tutup kaydır · Tıkla: görevi aç' : '') + '" style="left:' + P(a) + ';width:' + P(b - a) + ';background:' + sd.color + '">' + (DR ? '<span class="g-h l" data-edge="s"></span><span class="g-h r" data-edge="e"></span>' : '') + '</div>'; }
-        var lab = '<button type="button" class="g-tk" data-pa="task" data-id="' + esc(t.id) + '" title="' + tip + '"><span class="pl-dot" style="background:' + sd.color + '"></span><span class="g-tkb"><span class="g-nm' + (done ? ' done' : '') + '">' + esc(t.title || 'Başlıksız görev') + '</span><small class="g-tkd' + (late ? ' late' : '') + '">' + esc(when) + '</small></span></button>';
+        var lab = '<button type="button" class="g-tk" data-pa="task" data-id="' + esc(t.id) + '" title="' + tip + '"><span class="pl-dot" style="background:' + sd.color + '"></span><span class="g-tkb"><span class="g-nm' + (done ? ' done' : '') + '">' + esc(t.title || 'Başlıksız görev') + '</span><small class="g-tkd' + (late ? ' late' : '') + '">' + esc(when) + (late ? ' <span class="kb-late">Gecikti</span>' : '') + '</small></span></button>';
         return row(lab, 'tk', inner, null, null, null);
       }).join('');
     }
@@ -612,7 +612,7 @@
       var ts = tasksOf(pid).filter(function (t) { return ids.indexOf(t.wp) >= 0; });
       h += '<div class="pl-box">' + secT(n.l + ' · %' + vp.v) +
         (!vp.auto && canEdit(pid) ? '<label class="pl-row g8 sm">İlerleme (elle) <input type="number" min="0" max="100" class="pl-num" data-b="vcycle.' + n.id + '" data-t="num" value="' + vp.v + '"> %</label>' : '') +
-        (ws.length ? '<div class="pl-list">' + ws.map(function (w) { return '<div class="pl-it"><span class="pl-chip">' + esc(w.code || 'WP') + '</span><span class="pl-t"><b>' + esc(w.name || '') + '</b><small>' + esc(pname(w.owner)) + (w.start ? ' · ' + fmtR(w.start, w.end) : '') + '</small></span><b class="sm">%' + wpProg(w) + '</b></div>'; }).join('') + '</div>' : '<div class="pl-muted">Bu adıma bağlı iş paketi yok. İş paketleri penceresinden "V-döngüsü adımı" seçerek bağlayabilirsin.</div>') +
+        (ws.length ? '<div class="pl-list">' + ws.map(function (w) { return '<div class="pl-it"><span class="pl-chip">' + esc(w.code || 'WP') + '</span><span class="pl-t"><b>' + esc(w.name || '') + '</b><small>' + esc(onames(w)) + (w.start ? ' · ' + fmtR(w.start, w.end) : '') + '</small></span><b class="sm">%' + wpProg(w) + '</b></div>'; }).join('') + '</div>' : '<div class="pl-muted">Bu adıma bağlı iş paketi yok. İş paketleri penceresinden "V-döngüsü adımı" seçerek bağlayabilirsin.</div>') +
         (ts.length ? '<div class="pl-list">' + ts.map(function (t) { return taskRow(t, pid); }).join('') + '</div>' : '') + '</div>';
     }
     return h;
@@ -696,15 +696,17 @@
     });
   }
   function ownersOf(k) { return Array.isArray(k.owners) ? k.owners : (k.owner ? [k.owner] : []); }
-  function setOwners(pid, cid, fn) {
-    patch(pid, function (p) { var k = p.components.find(function (c) { return c.id === cid; }); if (!k) return; k.owners = fn(ownersOf(k).slice()); delete k.owner; }, { render: true });
+  function onames(x) { return ownersOf(x || {}).map(pname).filter(Boolean).join(', '); }
+  // coll: components (varsayılan), systems ya da wps; hepsi birden fazla sorumlu (owners) tutar, eski tek "owner" alanı okunur
+  function setOwners(pid, cid, fn, coll) {
+    patch(pid, function (p) { var k = (p[coll || 'components'] || []).find(function (c) { return c.id === cid; }); if (!k) return; k.owners = fn(ownersOf(k).slice()); delete k.owner; }, { render: true });
   }
-  function openOwnerPop(anchor, pid, cid) {
+  function openOwnerPop(anchor, pid, cid, coll) {
     closePop();
-    var k = plan(pid).components.find(function (c) { return c.id === cid; }); if (!k) return;
+    var k = (plan(pid)[coll || 'components'] || []).find(function (c) { return c.id === cid; }); if (!k) return;
     var cur = ownersOf(k), el = document.createElement('div'); el.id = 'kbpl-pop'; el.className = 'pl-pop'; el.setAttribute('data-pid', pid);
     el.innerHTML = '<div class="pl-poph">Sorumlu seç</div>' + members(pid).map(function (id) { var on = cur.indexOf(id) >= 0;
-      return '<button type="button" data-pa="owntog" data-cid="' + esc(cid) + '" data-id="' + esc(id) + '" aria-pressed="' + on + '">' + avatar(id, 24) + '<span class="pl-t"><b>' + esc(pname(id)) + '</b></span><span class="pl-chk' + (on ? ' on' : '') + '">' + (on ? '✓' : '') + '</span></button>'; }).join('');
+      return '<button type="button" data-pa="owntog" data-cid="' + esc(cid) + '"' + (coll ? ' data-coll="' + coll + '"' : '') + ' data-id="' + esc(id) + '" aria-pressed="' + on + '">' + avatar(id, 24) + '<span class="pl-t"><b>' + esc(pname(id)) + '</b></span><span class="pl-chk' + (on ? ' on' : '') + '">' + (on ? '✓' : '') + '</span></button>'; }).join('');
     document.body.appendChild(el);
     var r = anchor.getBoundingClientRect();
     el.style.top = Math.min(r.bottom + 6, window.innerHeight - el.offsetHeight - 8) + 'px';
@@ -829,10 +831,10 @@
   /* ---------- pencere (liste düzenleyici) ---------- */
   var MODALS = {
     info: { title: 'Proje bilgileri', form: true },
-    systems: { title: 'Sistemler', list: 'systems', add: function () { return { id: uid(), name: '', owner: '' }; },
-      cols: [['name', 'Sistem adı', 'text', 'ör. Batarya termal yönetimi'], ['owner', 'Sorumlu', 'member']] },
-    wps: { title: 'İş paketleri', list: 'wps', sortKey: 'start', sortLabel: 'Başlangıca göre sırala', add: function (p) { return { id: uid(), code: 'WP' + (p.wps.length + 1), name: '', owner: '', start: '', end: '', pct: 0, v: '' }; },
-      cols: [['code', 'Kod', 'text', 'WP1', 70], ['name', 'İş paketi', 'text', 'ör. 3B paketleme ve yerleşim'], ['owner', 'Sorumlu', 'member'], ['start', 'Başlangıç', 'date'], ['end', 'Bitiş', 'date'], ['pct', '%', 'num', '', 64], ['phase', 'Faz', 'phase'], ['v', 'V-döngüsü adımı', 'vstep']] },
+    systems: { title: 'Sistemler', list: 'systems', add: function () { return { id: uid(), name: '', owners: [] }; },
+      cols: [['name', 'Sistem adı', 'text', 'ör. Batarya termal yönetimi'], ['owners', 'Sorumlular', 'members']] },
+    wps: { title: 'İş paketleri', list: 'wps', sortKey: 'start', sortLabel: 'Başlangıca göre sırala', add: function (p) { return { id: uid(), code: 'WP' + (p.wps.length + 1), name: '', owners: [], start: '', end: '', pct: 0, v: '' }; },
+      cols: [['code', 'Kod', 'text', 'WP1', 70], ['name', 'İş paketi', 'text', 'ör. 3B paketleme ve yerleşim'], ['owners', 'Sorumlular', 'members'], ['start', 'Başlangıç', 'date'], ['end', 'Bitiş', 'date'], ['pct', '%', 'num', '', 64], ['phase', 'Faz', 'phase'], ['v', 'V-döngüsü adımı', 'vstep']] },
     phases: { title: 'Proje fazları', list: 'phases', sortKey: 'start', sortLabel: 'Başlangıca göre sırala', add: function () { return { id: uid(), name: '', start: '', end: '', color: '#0087A0' }; },
       cols: [['name', 'Faz', 'text', 'ör. Detay tasarım'], ['start', 'Başlangıç', 'date'], ['end', 'Bitiş', 'date'], ['color', 'Renk', 'color']] },
     milestones: { title: 'Kilometre taşları / gate\'ler', list: 'milestones', sortKey: 'date', sortLabel: 'Tarihe göre sırala', add: function () { return { id: uid(), code: '', name: '', date: '', done: false }; },
@@ -865,6 +867,7 @@
           return '<tr data-mrow="' + i + '"' + (mli ? ' class="pl-live" style="--lc:' + mli.bg + '" title="' + esc(mli.name + ' şu an bu satırı düzenliyor') + '"' : '') + '><td class="pl-grip" draggable="true" title="Sürükleyerek sırala" aria-label="Sürükleyerek sırala">⋮⋮</td>' + M.cols.map(function (c) {
             var b = M.list + '.' + i + '.' + c[0], v = row[c[0]];
             if (c[2] === 'member') return '<td>' + sel(b, v, memberOpts(pid)) + '</td>';
+            if (c[2] === 'members') return '<td><div class="pl-owners tb">' + ownersOf(row).map(function (id) { return '<span class="pl-own" title="' + esc(pname(id)) + '">' + avatar(id, 20) + '<span>' + esc((pname(id) || '').split(/\s+/)[0]) + '</span><button type="button" class="pl-x" title="Sorumluyu çıkar" aria-label="Sorumluyu çıkar" data-pa="ownrm" data-coll="' + M.list + '" data-cid="' + esc(row.id) + '" data-id="' + esc(id) + '">×</button></span>'; }).join('') + '<button type="button" class="pl-ownadd" data-pa="ownpick" data-coll="' + M.list + '" data-cid="' + esc(row.id) + '" title="Sorumlu ekle">+ Ekle</button></div></td>';
             if (c[2] === 'phase') return '<td>' + sel(b, v, [['', 'Otomatik (tarihe göre)']].concat(p.phases.map(function (x) { return [x.id, x.name || 'Adsız faz']; }))) + '</td>';
             if (c[2] === 'vstep') return '<td>' + sel(b, v, [['', '—']].concat(VSTEPS.map(function (s) { return [s.id, s.l]; }))) + '</td>';
             if (c[2] === 'color') return '<td>' + sel(b, v, PCOLS.map(function (x) { return [x[0], x[1]]; }), ' style="border-left:6px solid ' + (v || '#797979') + '"') + '</td>';
@@ -976,8 +979,8 @@
       setPath(p, b, v);
       // kartın sistemi değişince: sorumlu hâlâ eski sistemin sorumlusuysa (ya da boşsa) yeni sistemin sorumlusuna geç
       if (kc && oldSys !== v) {
-        var oo = (p.systems.find(function (x) { return x.id === oldSys; }) || {}).owner, no = (p.systems.find(function (x) { return x.id === v; }) || {}).owner, cur = ownersOf(kc);
-        if (no && (!cur.length || (cur.length === 1 && cur[0] === oo))) { kc.owners = [no]; delete kc.owner; }
+        var oo = ownersOf(p.systems.find(function (x) { return x.id === oldSys; }) || {}), no = ownersOf(p.systems.find(function (x) { return x.id === v; }) || {}), cur = ownersOf(kc);
+        if (no.length && (!cur.length || JSON.stringify(cur.slice().sort()) === JSON.stringify(oo.slice().sort()))) { kc.owners = no.slice(); delete kc.owner; }
       }
       if (lines) setPath(p, lines, plain.split('\n').map(function (x) { return x.trim(); }).filter(Boolean));
       if (txt) setPath(p, txt, plain.trim());
@@ -1054,9 +1057,9 @@
       var cid = uid(), curSel = p1.components.find(function (k) { return k.id === UI.dg[pid]; });
       var wantSys = a.getAttribute('data-sys');
       patch(pid, function (p) {
-        var sid = wantSys || (curSel && curSel.sys) || p.systems[0].id, so = (p.systems.find(function (x) { return x.id === sid; }) || {}).owner;
+        var sid = wantSys || (curSel && curSel.sys) || p.systems[0].id, so = ownersOf(p.systems.find(function (x) { return x.id === sid; }) || {});
         // varsayılan sorumlu: sistemin sorumlusu; sistemde sorumlu yoksa kartı açan kişi
-        p.components.push({ id: cid, sys: sid, name: '', status: 'draft', rev: 'A', owners: so ? [so] : (st().me ? [st().me] : []), reqs: [], rules: [], clear: [], std: [], notes: '' });
+        p.components.push({ id: cid, sys: sid, name: '', status: 'draft', rev: 'A', owners: so.length ? so.slice() : (st().me ? [st().me] : []), reqs: [], rules: [], clear: [], std: [], notes: '' });
       });
       UI.dg[pid] = cid; UI.dgQ = ''; refresh(true);
       setTimeout(function () { var f = document.querySelector('.kb-plan-host .pl-comp .pl-ttl'); if (f) f.focus(); }, 60);
@@ -1066,11 +1069,12 @@
       if (a.getAttribute('data-sure') !== '1') { a.setAttribute('data-sure', '1'); a.textContent = 'Emin misin? Tekrar tıkla'; return; }
       var did = a.getAttribute('data-id'); patch(pid, function (p) { p.components = p.components.filter(function (k) { return k.id !== did; }); }); UI.dg[pid] = null; refresh(true); toast('Komponent kartı silindi'); return;
     }
-    if (act === 'ownpick') { if (document.getElementById('kbpl-pop')) { closePop(); return; } openOwnerPop(a, pid, a.getAttribute('data-cid')); return; }
-    if (act === 'ownrm') { var rid2 = a.getAttribute('data-id'); setOwners(pid, a.getAttribute('data-cid'), function (o) { return o.filter(function (x) { return x !== rid2; }); }); return; }
+    if (act === 'ownpick') { if (document.getElementById('kbpl-pop')) { closePop(); return; } openOwnerPop(a, pid, a.getAttribute('data-cid'), a.getAttribute('data-coll')); return; }
+    if (act === 'ownrm') { var rid2 = a.getAttribute('data-id'); setOwners(pid, a.getAttribute('data-cid'), function (o) { return o.filter(function (x) { return x !== rid2; }); }, a.getAttribute('data-coll')); if (UI.modal) renderModal(); return; }
     if (act === 'owntog') {
       var oc = a.getAttribute('data-cid'), oid = a.getAttribute('data-id');
-      setOwners(pid, oc, function (o) { var i = o.indexOf(oid); if (i >= 0) o.splice(i, 1); else o.push(oid); return o; });
+      setOwners(pid, oc, function (o) { var i = o.indexOf(oid); if (i >= 0) o.splice(i, 1); else o.push(oid); return o; }, a.getAttribute('data-coll'));
+      if (UI.modal) renderModal();
       var on = a.getAttribute('aria-pressed') !== 'true'; a.setAttribute('aria-pressed', on); var ck = a.querySelector('.pl-chk'); ck.className = 'pl-chk' + (on ? ' on' : ''); ck.textContent = on ? '✓' : '';
       return;
     }
@@ -1576,6 +1580,8 @@
     '.g-wk em{font-style:normal;position:relative;z-index:3;background:var(--surface-muted);padding:0 3px;border-radius:2px;line-height:14px}.g-wk.now em{background:none}.g-head .g-hols{z-index:4}' +
     '.g-mol i{border-left:0!important;width:2px!important;margin-left:-1px;background:var(--gml,#8E8E8E)}' +
     '.g-tbl>.g-lab{position:sticky!important;left:0}' +
+    '.kb-late{display:inline-block;font-size:11px;font-weight:600;line-height:16px;padding:0 6px;border-radius:3px;background:#B9052D;color:#fff;letter-spacing:.2px;vertical-align:1px;animation:kbLate 1.1s ease-in-out infinite;white-space:nowrap}' +
+    '@keyframes kbLate{0%,100%{opacity:1}50%{opacity:.25}}@media (prefers-reduced-motion:reduce){.kb-late{animation:none}}' +
     '.g-head.g-stuck{box-shadow:0 1px 0 var(--border-default),0 4px 8px rgba(0,0,0,.06)}.g-lab.g-head{z-index:6}' +
     '.g-mol{position:absolute;inset:0;pointer-events:none}.g-mol i{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--gml,#8E8E8E);margin-left:-1px}' +
     '.g-head.wk .g-months div{border-left-color:transparent}' +
@@ -1642,6 +1648,7 @@
     '.pl-ren{position:fixed;z-index:80;box-sizing:border-box;border:1px solid #B9052D;border-radius:5px;padding:0 10px;font:inherit;font-size:13px;color:var(--text-primary);background:var(--surface-page);outline:none;box-shadow:0 4px 14px rgba(0,0,0,.14)}' +
     '.kb-subnav::-webkit-scrollbar{height:0}[data-kb-sub][draggable="true"]{cursor:grab}' +
     '.pl-plab{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--text-muted);text-transform:uppercase;grid-column:1/-1}' +
+    '.pl-owners.tb{min-height:32px;gap:4px;flex-wrap:wrap}.pl-owners.tb .pl-own{font-size:12px;padding:2px 4px 2px 2px}.pl-owners.tb .pl-ownadd{font-size:12px;padding:3px 8px}' +
     '.pl-owners{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:36px;text-transform:none;letter-spacing:0}' +
     '.pl-own{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 4px;border:1px solid var(--border-default);border-radius:999px;font-size:13px;font-weight:500;color:var(--text-primary)}.pl-own>span:not(.pl-av){padding-right:2px}.pl-own .pl-x{width:22px;height:22px;font-size:15px;border-radius:50%}' +
     '.pl-ownadd{border:1px dashed var(--border-default);background:transparent;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600;color:var(--text-muted);cursor:pointer}.pl-ownadd:hover{border-color:#B9052D;color:var(--text-accent)}' +

@@ -1304,12 +1304,10 @@
           try { if (!document.execCommand('insertLineBreak')) document.execCommand('insertHTML', false, '<br><br>'); } catch (err) {}
           queueSave(ed); return;
         }
-        if (kind === 'sub' && e.key === 'Enter') {
+        if (kind === 'sub' && e.key === 'Enter') {   // Enter (ya da Shift+Enter): aynı alt görevde yeni satır; bitirmek için dışarı tıkla ya da Esc
           e.preventDefault();
-          if (e.shiftKey) {   // Shift+Enter: aynı alt görevde yeni satır
-            try { if (!document.execCommand('insertLineBreak')) document.execCommand('insertHTML', false, '<br><br>'); } catch (err) {}
-            queueSave(ed);
-          } else ed.blur();
+          try { if (!document.execCommand('insertLineBreak')) document.execCommand('insertHTML', false, '<br><br>'); } catch (err) {}
+          queueSave(ed);
         }
         if (kind === 'desc' && e.key === 'Enter' && !e.shiftKey) {
           var bl = blockOf(ed, window.getSelection().anchorNode);
