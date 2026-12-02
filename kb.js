@@ -276,7 +276,13 @@
   /* ---------- üç yönlü birleştirme: aynı belgede farklı alan/öğe değişiklikleri birbirini ezmez ----------
      b: değişikliğe başlarken görülen sürüm, a: benim sürümüm, c: sunucudaki güncel sürüm.
      Aynı alanı ikisi de değiştirdiyse `pref` ('a' ya da 'c') kazanır. */
-  function same(x, y) { return x === y || JSON.stringify(x) === JSON.stringify(y); }
+  // alan sırasından bağımsız karşılaştırma (veritabanı jsonb alanları kendi sırasında döndürür; sıraya bakmak silinenleri geri getiriyordu)
+  function stab(x) {
+    if (Array.isArray(x)) return '[' + x.map(stab).join(',') + ']';
+    if (x && typeof x === 'object') return '{' + Object.keys(x).sort().map(function (k) { return JSON.stringify(k) + ':' + stab(x[k]); }).join(',') + '}';
+    return JSON.stringify(x === undefined ? null : x);
+  }
+  function same(x, y) { return x === y || stab(x) === stab(y); }
   function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
   function idArr(x) { return Array.isArray(x) && x.length > 0 && x.every(function (e) { return isObj(e) && e.id != null; }); }
   function primArr(x) { return Array.isArray(x) && x.every(function (e) { return e == null || typeof e !== 'object'; }); }
