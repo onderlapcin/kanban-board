@@ -935,6 +935,24 @@
     var ALLOWED = { B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', S: 's', STRIKE: 's', DEL: 's', BR: 'br', DIV: 'div', P: 'div', H1: 'h2', H2: 'h2', H3: 'h3', H4: 'h3', IMG: 'img', UL: 'ul', OL: 'ol', LI: 'li', SPAN: 'span', FONT: 'span', MARK: 'span', A: 'a' };
     function okHref(h) { h = String(h || '').trim(); return /^(https?:\/\/|mailto:)/i.test(h) ? h : ''; }
     var COLOR_RE = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|transparent)$/i;
+    // liste işaretçisi (madde / numara) rengi, maddenin metin rengiyle aynı olsun: metnin tamamı tek renkteyse
+    // o renk li'ye --mk olarak yazılır ve ::marker onu kullanır (metnin kendisine dokunulmaz)
+    function markerColors(root) {
+      Array.prototype.forEach.call(root.querySelectorAll('li'), function (li) {
+        var cols = {}, n = 0, w = document.createTreeWalker(li, NodeFilter.SHOW_TEXT), t;
+        while ((t = w.nextNode())) {
+          if (!t.nodeValue.replace(/[\s\u200b]/g, '')) continue;
+          if (t.parentElement && t.parentElement.closest('li') !== li) continue;   // iç içe listeler kendi rengini alır
+          var c = '', e = t.parentElement;
+          while (e && e !== li) { var sc = e.style && e.style.color; if (!sc && e.tagName === 'FONT') sc = e.getAttribute('color'); if (sc) { c = sc; break; } e = e.parentElement; }
+          cols[c] = 1; n++;
+        }
+        var k = Object.keys(cols);
+        if (n && k.length === 1 && k[0]) li.style.setProperty('--mk', k[0]); else li.style.removeProperty('--mk');
+        if (!li.getAttribute('style')) li.removeAttribute('style');
+      });
+    }
+    document.addEventListener('input', function (e) { var ed = e.target && e.target.closest && e.target.closest('.kb-rte-ed'); if (ed) markerColors(ed); }, true);
     function cleanStyle(el) {
       var out = [], st = el.style;
       var c = st && st.color; if (el.tagName === 'FONT' && el.getAttribute('color')) c = el.getAttribute('color');
@@ -976,6 +994,7 @@
           to.appendChild(el);
         });
       })(src, dst);
+      markerColors(dst);
       var h = dst.innerHTML;
       if (!dst.textContent.trim() && !/<li|data-chk|<img/i.test(h)) return '';
       return h;
@@ -996,7 +1015,7 @@
       '.kb-rte-ed img,.kb-html-view img{display:block;max-width:100%;height:auto;margin:8px 0;border-radius:4px}.kb-rte-ed img[data-w="s"],.kb-html-view img[data-w="s"]{width:33%}.kb-rte-ed img[data-w="m"],.kb-html-view img[data-w="m"]{width:60%}.kb-rte-ed img[data-w="l"],.kb-html-view img[data-w="l"]{width:100%}' +
       '@media (max-width:768px){.kb-rte-ed img,.kb-html-view img{max-width:100%!important;height:auto!important}}' +
       '.kb-rte-ed[data-kind="cmt"],.kb-rte-ed[data-kind="cmte"]{min-height:1.5em;padding:8px 12px;border:1px solid var(--border-default);border-radius:5px;font-size:13px;line-height:1.5;color:var(--text-primary);background:var(--surface-page)}.kb-rte-ed[data-kind="cmte"]{font-size:14px;min-height:4.5em}.kb-rte-ed[data-kind="cmt"]:focus,.kb-rte-ed[data-kind="cmte"]:focus{border-color:#B9052D}' +
-      '.kb-rte-ed ul,.kb-rte-ed ol,.kb-html-view ul,.kb-html-view ol{margin:4px 0;padding-left:22px}.kb-html-view a{color:#0087A0;text-decoration:underline;text-underline-offset:2px;word-break:break-all}html[data-theme="dark"] .kb-html-view a{color:#4FC3D6}' +
+      '.kb-rte-ed ul,.kb-rte-ed ol,.kb-html-view ul,.kb-html-view ol{margin:4px 0;padding-left:22px}.kb-rte-ed li::marker,.kb-html-view li::marker{color:var(--mk,currentColor)}.kb-html-view a{color:#0087A0;text-decoration:underline;text-underline-offset:2px;word-break:break-all}html[data-theme="dark"] .kb-html-view a{color:#4FC3D6}' +
       '.kb-html-view div[data-chk]{position:relative;padding-left:26px}.kb-html-view div[data-chk]::before{content:"";position:absolute;left:2px;top:.22em;width:14px;height:14px;border:1.5px solid var(--text-muted);border-radius:3px;box-sizing:border-box}.kb-html-view div[data-chk="1"]::before{background:#B9052D;border-color:#B9052D}.kb-html-view div[data-chk="1"]{color:var(--text-muted);text-decoration:line-through}' +
       '.kb-rte-ed[data-kind="desc"]{min-height:120px;border:1px solid var(--border-default);border-radius:5px;padding:12px;font-size:14px;line-height:1.55;color:var(--text-primary);background:var(--surface-page)}' +
       '.kb-rte-ed[data-kind="desc"]:focus{border-color:#B9052D}' +
@@ -1272,7 +1291,12 @@
       var v = api().get ? api().get(kind, key) : '';
       host.__last = sanitize(v || ''); ed.innerHTML = host.__last;
       ed.addEventListener('input', function () { if (!textOf(ed) && !/<li/i.test(ed.innerHTML)) ed.innerHTML = ''; queueSave(ed); });
-      ed.addEventListener('blur', function () { flush(ed); });
+      ed.addEventListener('blur', function () {
+        flush(ed);
+        // Enter ile açılıp boş bırakılan alt görev kaldırılır
+        if (ed.__fresh && kind === 'sub' && !textOf(ed) && !ed.querySelector('img')) { try { if (api().subDrop) api().subDrop(host.__key); } catch (e) {} }
+        ed.__fresh = false;
+      });
       ed.addEventListener('click', function (e) {
         var a = e.target && e.target.closest && e.target.closest('a');
         if (!a || !ed.contains(a)) return;
@@ -1310,10 +1334,23 @@
           try { if (!document.execCommand('insertLineBreak')) document.execCommand('insertHTML', false, '<br><br>'); } catch (err) {}
           queueSave(ed); return;
         }
-        if (kind === 'sub' && e.key === 'Enter') {   // Enter (ya da Shift+Enter): aynı alt görevde yeni satır; bitirmek için dışarı tıkla ya da Esc
+        if (kind === 'sub' && e.key === 'Enter') {   // Shift+Enter: aynı alt görevde yeni satır; Enter: alt görevden çık, altına yeni alt görev aç
           e.preventDefault();
-          try { if (!document.execCommand('insertLineBreak')) document.execCommand('insertHTML', false, '<br><br>'); } catch (err) {}
-          queueSave(ed);
+          if (e.shiftKey) {
+            try { if (!document.execCommand('insertLineBreak')) document.execCommand('insertHTML', false, '<br><br>'); } catch (err) {}
+            queueSave(ed);
+          } else {
+            flush(ed);
+            var nk = null; try { if (api().subNew) nk = api().subNew(host.__key); } catch (err) {}
+            if (nk) {
+              var tries = 0;
+              (function focusNew() {
+                var h = document.querySelector('.kb-rte-host[data-kind="sub"][data-key="' + nk.replace(/"/g, '') + '"]'), ne = h && h.querySelector('.kb-rte-ed');
+                if (ne) { ne.__fresh = true; ne.focus(); return; }
+                if (++tries < 40) setTimeout(focusNew, 25);
+              })();
+            } else ed.blur();
+          }
         }
         if (kind === 'desc' && e.key === 'Enter' && !e.shiftKey) {
           var bl = blockOf(ed, window.getSelection().anchorNode);

@@ -92,14 +92,14 @@
 
   // kimse cevap vermezse: kayıttaki metinle başla. Aynı metinle başlayan herkes aynı yapıyı üretsin diye
   // istemci numarası metnin özetinden türetilir (sonradan birleşince çift metin oluşmaz).
-  function initFrom(e, html) {
+  function initFrom(e, html, quiet) {
     if (e.ready) return;
     clearTimeout(e.waitT);
     var d0 = new Y.Doc(); d0.clientID = hash(e.k + '|' + html);
     if (html) d0.getText('h').insert(0, html);
     Y.applyUpdate(e.doc, Y.encodeStateAsUpdate(d0), 'init'); d0.destroy();
     e.html0 = html; e.ready = true;
-    paintAll(e);
+    if (!quiet) paintAll(e);   // yazarken başlatılıyorsa kutuyu boyama: yeni yazılan harfler silinmesin
   }
 
   function onMsg(pid, m) {
@@ -203,7 +203,7 @@
     var e = ed.__yK && entries.get(ed.__yK); if (!e || !ed.isConnected) return;
     var html = curHtml(ed);
     if (!e.ready) {                                    // cevap beklenirken yazmaya başladı: hemen kayıttaki metinle başla
-      initFrom(e, ed.__yBase != null ? ed.__yBase : html);
+      initFrom(e, ed.__yBase != null ? ed.__yBase : html, true);
     }
     var old = e.text.toString();
     if (html === old) return;

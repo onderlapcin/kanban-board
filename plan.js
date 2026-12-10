@@ -33,7 +33,7 @@
 
   /* ---------- durum ---------- */
   var remote = {}, local = {}, lbase = {}, writeT = {}, dbObj = null, started = false;
-  var UI = { tl: 'gantt', zoom: 'month', hol: (function () { try { return localStorage.getItem('kb-hol') !== '0'; } catch (e) { return true; } })(), vSel: null, dg: {}, dgQ: '', modal: null, pop: null };
+  var UI = { vs: (function () { try { return localStorage.getItem('kb-vs') || 'manual'; } catch (e) { return 'manual'; } })(), tl: 'gantt', zoom: 'month', hol: (function () { try { return localStorage.getItem('kb-hol') !== '0'; } catch (e) { return true; } })(), vSel: null, dg: {}, dgQ: '', modal: null, pop: null };
   var subOf = {};
   try { subOf = JSON.parse(localStorage.getItem('kb-sub') || '{}') || {}; } catch (e) { subOf = {}; }
 
@@ -340,9 +340,38 @@
     if (t.due < T) return '<span class="pl-due late">' + fmtDs(t.due) + '</span>';
     return '<span class="pl-due">' + fmtDs(t.due) + '</span>';
   }
-  function taskRow(t, pid) {
+  // V-döngüsü adımındaki görevler: duruma göre gruplu (Görev panosundaki liste gibi), sıralama ve filtre ile
+  var PRK = { high: 0, med: 1, low: 2 };
+  function vTaskList(pid, ts, ws) {
+    var F = UI.vf || { mode: 'all', v: '' }, S = UI.vs || 'manual', all = ts;
+    var ppl = []; all.forEach(function (t) { (t.assignees || []).forEach(function (a) { if (ppl.indexOf(a) < 0) ppl.push(a); }); });
+    if (F.mode === 'wp' && F.v) ts = ts.filter(function (t) { return t.wp === F.v; });
+    if (F.mode === 'person' && F.v) ts = ts.filter(function (t) { return F.v === 'none' ? !(t.assignees || []).length : (t.assignees || []).indexOf(F.v) >= 0; });
+    var pk = function (t) { var v = PRK[t.priority]; return v == null ? 1 : v; }, dk = function (t) { return t.due || '9999-99-99'; }, sk = function (t) { return t.start || t.due || '9999-99-99'; };
+    var cmp = { start: function (a, b) { return sk(a) < sk(b) ? -1 : sk(a) > sk(b) ? 1 : (dk(a) < dk(b) ? -1 : dk(a) > dk(b) ? 1 : pk(a) - pk(b)); },
+      due: function (a, b) { return dk(a) < dk(b) ? -1 : dk(a) > dk(b) ? 1 : pk(a) - pk(b); },
+      prio: function (a, b) { return (pk(a) - pk(b)) || (dk(a) < dk(b) ? -1 : dk(a) > dk(b) ? 1 : 0); } }[S];
+    if (cmp) ts = ts.slice().sort(cmp);
+    var opt = function (v, l, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>'; };
+    var fsel = opt('all|', 'Filtre: Tümü', F.mode + '|' + F.v) +
+      (ws.length > 1 ? '<optgroup label="İş paketine göre">' + ws.map(function (w) { return opt('wp|' + w.id, (w.code ? w.code + ' · ' : '') + (w.name || ''), F.mode + '|' + F.v); }).join('') + '</optgroup>' : '') +
+      (ppl.length ? '<optgroup label="Sorumluya göre">' + ppl.map(function (a) { return opt('person|' + a, pname(a) || 'Ekip üyesi', F.mode + '|' + F.v); }).join('') + (all.some(function (t) { return !(t.assignees || []).length; }) ? opt('person|none', 'Atanmamış', F.mode + '|' + F.v) : '') + '</optgroup>' : '');
+    var h = '<div class="pl-vtools"><select class="pl-vsel" data-ui="vf" aria-label="Filtre">' + fsel + '</select>' +
+      '<select class="pl-vsel" data-ui="vs" aria-label="Sıralama">' + opt('manual', 'Elle sıralama', S) + opt('start', 'Başlangıç tarihine göre', S) + opt('due', 'Bitiş tarihine göre', S) + opt('prio', 'Önceliğe göre', S) + '</select>' +
+      (ts.length !== all.length ? '<span class="pl-muted sm">' + ts.length + ' / ' + all.length + ' görev</span>' : '') + '</div>';
+    var STS = statuses(pid), dId = doneId(pid), known = {}; STS.forEach(function (x) { known[x.id] = 1; });
+    STS.forEach(function (st0, i) {
+      var g = ts.filter(function (t) { return (known[t.status] ? t.status : STS[0].id) === st0.id; });
+      if (!g.length) return;
+      h += '<div class="pl-vgrp"><div class="pl-vgh"><span class="pl-dot" style="background:' + st0.color + '"></span>' + esc(st0.label) + '<span class="pl-vgn">' + g.length + '</span></div>' +
+        '<div class="pl-list">' + g.map(function (t) { return taskRow(t, pid, st0.id === dId); }).join('') + '</div></div>';
+    });
+    if (!ts.length) h += '<div class="pl-muted">Filtreye uyan görev yok.</div>';
+    return h;
+  }
+  function taskRow(t, pid, done) {
     var s = statuses(pid).find(function (x) { return x.id === t.status; }) || statuses(pid)[0] || { color: '#797979', label: '' };
-    return '<button type="button" class="pl-it pl-click" data-pa="task" data-id="' + esc(t.id) + '"><span class="pl-dot" style="background:' + s.color + '"></span><span class="pl-t"><b>' + esc(t.title || 'Başlıksız görev') + '</b><small>' + esc(s.label) + '</small></span>' + dueLbl(t, pid) +
+    return '<button type="button" class="pl-it pl-click" data-pa="task" data-id="' + esc(t.id) + '"><span class="pl-dot" style="background:' + s.color + '"></span><span class="pl-t"><b' + (done ? ' class="pl-done"' : '') + '>' + esc(t.title || 'Başlıksız görev') + '</b><small>' + esc(s.label) + '</small></span>' + dueLbl(t, pid) +
       '<span class="pl-avs">' + (t.assignees || []).slice(0, 2).map(function (a) { return avatar(a, 22); }).join('') + '</span></button>';
   }
   function stats(pid) {
@@ -612,8 +641,8 @@
       var ts = tasksOf(pid).filter(function (t) { return ids.indexOf(t.wp) >= 0; });
       h += '<div class="pl-box">' + secT(n.l + ' · %' + vp.v) +
         (!vp.auto && canEdit(pid) ? '<label class="pl-row g8 sm">İlerleme (elle) <input type="number" min="0" max="100" class="pl-num" data-b="vcycle.' + n.id + '" data-t="num" value="' + vp.v + '"> %</label>' : '') +
-        (ws.length ? '<div class="pl-list">' + ws.map(function (w) { return '<div class="pl-it"><span class="pl-chip">' + esc(w.code || 'WP') + '</span><span class="pl-t"><b>' + esc(w.name || '') + '</b><small>' + esc(onames(w)) + (w.start ? ' · ' + fmtR(w.start, w.end) : '') + '</small></span><b class="sm">%' + wpProg(w) + '</b></div>'; }).join('') + '</div>' : '<div class="pl-muted">Bu adıma bağlı iş paketi yok. İş paketleri penceresinden "V-döngüsü adımı" seçerek bağlayabilirsin.</div>') +
-        (ts.length ? '<div class="pl-list">' + ts.map(function (t) { return taskRow(t, pid); }).join('') + '</div>' : '') + '</div>';
+        (ws.length ? '<div class="pl-list">' + ws.map(function (w) { return '<div class="pl-it"><span class="pl-chip">' + esc(w.code || 'WP') + '</span><span class="pl-t"><b>' + esc(w.name || '') + '</b><small>' + esc([onames(w), w.start ? fmtR(w.start, w.end) : ''].filter(Boolean).join(' · ')) + '</small></span><b class="sm">%' + wpProg(w) + '</b></div>'; }).join('') + '</div>' : '<div class="pl-muted">Bu adıma bağlı iş paketi yok. İş paketleri penceresinden "V-döngüsü adımı" seçerek bağlayabilirsin.</div>') +
+        (ts.length ? vTaskList(pid, ts, ws) : '') + '</div>';
     }
     return h;
   }
@@ -757,7 +786,7 @@
   function sigFor(pid, sub) {
     var ts = tasksOf(pid).map(function (t) { return [t.id, t.title, t.status, t.start, t.due, t.assignees, t.sys, t.wp, t.num]; });
     var pr = proj(pid);
-    return JSON.stringify([pid, sub, window.__kb && window.__kb.planLiveSig ? window.__kb.planLiveSig() : '', chgFor(pid, pagesOf(pid).find(function (x) { return x.id === sub; }) || { id: sub, type: sub }), plan(pid), ts, pr && pr.members, pr && pr.statuses, (st().people || []).map(function (p) { return [p.id, p.name, p.color, p.email]; }), UI.tl, UI.zoom, UI.vSel, UI.dg[pid], UI.dgQ, canEdit(pid), todayStr()]);
+    return JSON.stringify([pid, sub, window.__kb && window.__kb.planLiveSig ? window.__kb.planLiveSig() : '', chgFor(pid, pagesOf(pid).find(function (x) { return x.id === sub; }) || { id: sub, type: sub }), plan(pid), ts, pr && pr.members, pr && pr.statuses, (st().people || []).map(function (p) { return [p.id, p.name, p.color, p.email]; }), UI.tl, UI.zoom, UI.vSel, UI.vf, UI.vs, UI.dg[pid], UI.dgQ, canEdit(pid), todayStr()]);
   }
   function editingIn(el) {
     var a = document.activeElement;
@@ -1000,6 +1029,9 @@
   });
   document.addEventListener('change', function (e) {
     if (!e.target.closest || !e.target.closest('.kb-plan-host,.pl-modal')) return;
+    var ui = e.target.getAttribute && e.target.getAttribute('data-ui');
+    if (ui === 'vs') { UI.vs = e.target.value; try { localStorage.setItem('kb-vs', UI.vs); } catch (x) {} refresh(true); return; }
+    if (ui === 'vf') { var pv = String(e.target.value).split('|'); UI.vf = { mode: pv[0], v: pv[1] || '' }; refresh(true); return; }
     if (e.target.classList.contains('pl-file-in')) { var hp = pidOf(e.target); uploadFiles(hp, e.target.getAttribute('data-cid'), e.target.files); e.target.value = ''; return; }
     var tg = e.target.tagName, ty = e.target.type;
     onField(e, tg === 'SELECT' || ty === 'checkbox' || ty === 'month' || ty === 'date' || ty === 'number');
@@ -1049,7 +1081,7 @@
     if (act === 'tl') { UI.tl = a.getAttribute('data-v'); refresh(true); return; }
     if (act === 'zoom') { UI.zoom = a.getAttribute('data-v'); refresh(true); return; }
     if (act === 'hol') { UI.hol = !UI.hol; try { localStorage.setItem('kb-hol', UI.hol ? '1' : '0'); } catch (e) {} refresh(true); return; }
-    if (act === 'v') { var id = a.getAttribute('data-id'); UI.vSel = UI.vSel === id ? null : id; refresh(true); return; }
+    if (act === 'v') { var id = a.getAttribute('data-id'); UI.vSel = UI.vSel === id ? null : id; UI.vf = null; refresh(true); return; }
     if (act === 'dg') { var did0 = a.getAttribute('data-id'); UI.dg[pid] = did0; var k0 = plan(pid).components.find(function (c) { return c.id === did0; }); if (k0 && chgOf(pid, 'guide', k0)) markItem(pid, did0); else refresh(true); return; }
     if (act === 'seenpage') { if (setSeen(pid, a.getAttribute('data-id'), Date.now())) { rerenderApp(); refresh(true); } return; }
     if (act === 'addcomp') {
@@ -1580,6 +1612,9 @@
     '.g-wk em{font-style:normal;position:relative;z-index:3;background:var(--surface-muted);padding:0 3px;border-radius:2px;line-height:14px}.g-wk.now em{background:none}.g-head .g-hols{z-index:4}' +
     '.g-mol i{border-left:0!important;width:2px!important;margin-left:-1px;background:var(--gml,#8E8E8E)}' +
     '.g-tbl>.g-lab{position:sticky!important;left:0}' +
+    '.pl-vtools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 2px}.pl-vsel{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--border-default);border-radius:5px;background:var(--surface-page);color:var(--text-primary);max-width:260px}' +
+    '.pl-vgrp{margin-top:10px}.pl-vgh{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-secondary);padding:4px 0}.pl-vgn{font-weight:500;color:var(--text-muted)}' +
+    '.pl-it b.pl-done{text-decoration:line-through;color:var(--text-muted);font-weight:500}' +
     '.kb-late{display:inline-block;font-size:11px;font-weight:600;line-height:16px;padding:0 6px;border-radius:3px;background:#B9052D;color:#fff;letter-spacing:.2px;vertical-align:1px;animation:kbLate 1.1s ease-in-out infinite;white-space:nowrap}' +
     '@keyframes kbLate{0%,100%{opacity:1}50%{opacity:.25}}@media (prefers-reduced-motion:reduce){.kb-late{animation:none}}' +
     '.g-head.g-stuck{box-shadow:0 1px 0 var(--border-default),0 4px 8px rgba(0,0,0,.06)}.g-lab.g-head{z-index:6}' +
