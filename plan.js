@@ -687,7 +687,7 @@
       if (rel.length) h += secT('Bu sistemle ilgili açık görevler') + '<div class="pl-list">' + rel.map(function (t) { return taskRow(t, pid); }).join('') + '</div>';
       h += secT('Serbest notlar') + '<div class="pl-notes kb-rte-ed" data-kind="plan" data-b="' + B + 'notes" data-t="html" data-cid="' + esc(k.id) + '" contenteditable="' + (E ? 'true' : 'false') + '" data-ph="Tasarım kararları, açık sorular, müşteri geri bildirimleri… Görsel yapıştırırsan ek olarak eklenir.">' + clean(k.notes || '') + '</div>';
       h += '<div class="pl-files" data-cid="' + esc(k.id) + '">' + filesHtml(pid, k) + '</div>';
-      if (E) h += '<div class="pl-drop" data-pa="pickfile" data-cid="' + esc(k.id) + '" role="button" tabindex="0">Dosyaları buraya sürükle, yapıştır ya da <u>bilgisayardan seç</u><input type="file" multiple class="pl-file-in" data-cid="' + esc(k.id) + '" hidden></div>';
+      if (E) h += '<div class="pl-drop" data-pa="pickfile" data-cid="' + esc(k.id) + '" role="button" tabindex="0">Dosyaları ya da e-postaları buraya sürükle, yapıştır ya da <u>bilgisayardan seç</u><input type="file" multiple class="pl-file-in" data-cid="' + esc(k.id) + '" hidden></div>';
       if (E) h += '<div class="pl-row"><span class="pl-sp"></span><button type="button" class="pl-link red" data-pa="delcomp" data-id="' + esc(k.id) + '">Komponent kartını sil</button></div>';
       h += '</div>';
     }
@@ -1153,7 +1153,8 @@
   document.addEventListener('drop', function (e) {
     var z = e.target.closest && e.target.closest('.kb-plan-host .pl-drop'); if (!z || sdrag) return;
     e.preventDefault(); z.classList.remove('over');
-    uploadFiles(pidOf(z), z.getAttribute('data-cid'), e.dataTransfer && e.dataTransfer.files);
+    var fl = window.__kbDropFiles ? window.__kbDropFiles(e.dataTransfer, function (m) { toast(m); }) : (e.dataTransfer && e.dataTransfer.files);
+    uploadFiles(pidOf(z), z.getAttribute('data-cid'), fl);
   });
 
   /* ---------- boş sayfalara görsel: yapıştır / sürükle-bırak, tıkla: boyut ---------- */

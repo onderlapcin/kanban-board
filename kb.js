@@ -337,6 +337,40 @@
   }
   window.__kbMerge3 = merge3;
 
+  /* ---------- sürükle-bırak ile gelenler: dosyalar ya da (dosya gelmezse) e-posta / metin ----------
+     Gmail, Outlook web ve yeni Outlook bir e-postayı sürükleyince tarayıcıya dosya değil metin/HTML verir; bunu
+     "E-posta - konu.html" dosyası olarak ekleriz. Klasik Outlook masaüstü uygulaması tarayıcıya hiçbir şey vermez:
+     o durumda ne yapılacağını söyleriz. Olay sırasında, eşzamanlı çağrılmalı. */
+  window.__kbDropFiles = function (dt, toast) {
+    var out = [];
+    if (!dt) return out;
+    Array.prototype.forEach.call(dt.files || [], function (f) { if (f) out.push(f); });
+    if (!out.length) Array.prototype.forEach.call(dt.items || [], function (it) { if (it.kind === 'file') { var f = it.getAsFile(); if (f) out.push(f); } });
+    if (out.length) return out;
+    var html = '', text = '', uri = '';
+    try { html = dt.getData('text/html') || ''; } catch (e) {}
+    try { text = dt.getData('text/plain') || ''; } catch (e) {}
+    try { uri = dt.getData('text/uri-list') || ''; } catch (e) {}
+    if (text === 'kb-sub' || /^(proj|list|sub):/.test(text)) return out;   // sitenin kendi sürüklemeleri
+    var plain = text || (html ? html.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&') : '') || uri;
+    plain = plain.replace(/\r/g, '').trim();
+    if (!plain && !html) {
+      if (toast) toast('E-posta eklenemedi: Outlook masaüstü uygulaması e-postayı tarayıcıya aktarmıyor. E-postayı önce masaüstüne ya da bir klasöre sürükleyin (.msg dosyası olur), sonra o dosyayı buraya sürükleyin.');
+      return out;
+    }
+    var first = (plain.split('\n').map(function (l) { return l.trim(); }).filter(Boolean)[0] || 'E-posta').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').slice(0, 60).trim();
+    var stamp = new Date().toLocaleString('tr-TR');
+    if (html) {
+      var doc = '<!doctype html><html><head><meta charset="utf-8"><title>' + first.replace(/</g, '&lt;') + '</title></head><body>' +
+        '<p style="font:12px sans-serif;color:#777">Sürükle-bırak ile eklendi · ' + stamp + '</p>' + html + '</body></html>';
+      out.push(new File([doc], 'E-posta - ' + first + '.html', { type: 'text/html' }));
+    } else {
+      out.push(new File([plain + (uri && plain.indexOf(uri) < 0 ? '\n\n' + uri : '') + '\n\n(Sürükle-bırak ile eklendi · ' + stamp + ')\n'], 'E-posta - ' + first + '.txt', { type: 'text/plain' }));
+    }
+    if (toast) toast('Sürüklenen e-posta metin olarak eklendi. Ekleriyle birlikte tam hali için e-postayı .msg / .eml dosyası olarak kaydedip onu sürükleyin.');
+    return out;
+  };
+
   async function loadAll() {
     var c = client(), all = [], from = 0, size = 1000;
     for (;;) {
