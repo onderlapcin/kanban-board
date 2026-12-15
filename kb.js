@@ -1819,11 +1819,123 @@
       var el = v.box.querySelector('.kb-mail-msg'); if (el) el.textContent = 'E-posta açılamadı: ' + (e && e.message || e) + '. Dosyayı indirip Outlook ile açabilirsiniz.';
     });
   };
+  /* --- diğer dosyalar: görsel, PDF, Office, metin/CSV, HTML, video/ses aynı sayfada açılır --- */
+  var OFFICE_RE = /\.(docx?|docm|xlsx?|xlsm|xlsb|pptx?|pptm|ppsx?)$/i;
+  function fcss() {
+    if (document.getElementById('kb-fv-css')) return;
+    var st = document.createElement('style'); st.id = 'kb-fv-css';
+    st.textContent = '.kb-fv-t{display:flex;align-items:center;gap:12px;padding:12px 14px 12px 18px;border-bottom:1px solid var(--border-default,#ddd)}' +
+      '.kb-fv-t h2{margin:0;font-size:15px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      '.kb-fv-t a{flex:none;font-size:12px;font-weight:500}.kb-fv-t .x{flex:none;border:0;background:none;font-size:22px;line-height:1;cursor:pointer;color:var(--text-muted,#777);padding:2px 6px;border-radius:5px}.kb-fv-t .x:hover{background:var(--surface-subtle,#eee)}' +
+      '.kb-fv-t .nav{flex:none;border:1px solid var(--border-default,#ddd);background:var(--surface-subtle,#f6f6f6);color:inherit;border-radius:5px;padding:2px 9px;cursor:pointer;font:inherit;font-size:13px}.kb-fv-t .nav:disabled{opacity:.35;cursor:default}' +
+      '.kb-fv-t small{color:var(--text-muted,#777);flex:none}' +
+      '.kb-fv-b{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;background:var(--surface-subtle,#f3f3f3)}' +
+      '.kb-fv-b img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in}.kb-fv-b.zoom{align-items:flex-start;justify-content:flex-start}.kb-fv-b.zoom img{max-width:none;max-height:none;cursor:zoom-out}' +
+      '.kb-fv-b iframe{width:100%;height:100%;border:0;background:#fff}.kb-fv-b video{max-width:100%;max-height:100%}' +
+      '.kb-fv-b pre{margin:0;align-self:stretch;flex:1;padding:16px 18px;white-space:pre-wrap;word-break:break-word;font:12.5px/1.55 Consolas,Menlo,monospace;background:var(--surface-page,#fff);color:var(--text-primary,#1a1a1a)}' +
+      '.kb-fv-b .tw{align-self:stretch;flex:1;overflow:auto;background:var(--surface-page,#fff)}.kb-fv-b table{border-collapse:collapse;font-size:12px}.kb-fv-b td,.kb-fv-b th{border:1px solid var(--border-default,#ddd);padding:4px 8px;white-space:nowrap;text-align:left}.kb-fv-b th{background:var(--surface-subtle,#f3f3f3);position:sticky;top:0}' +
+      '.kb-fv-none{text-align:center;color:var(--text-muted,#777);padding:30px;line-height:1.6}.kb-fv-none b{display:block;font-size:40px;color:var(--text-primary,#1a1a1a);opacity:.25;margin-bottom:8px;letter-spacing:1px}';
+    document.head.appendChild(st);
+  }
+  function csvRows(t) {
+    var d = (t.split('\n')[0].match(/;/g) || []).length > (t.split('\n')[0].match(/,/g) || []).length ? ';' : (t.split('\n')[0].indexOf('\t') >= 0 ? '\t' : ',');
+    var rows = [], row = [], f = '', q = false;
+    for (var i = 0; i < t.length && rows.length < 2000; i++) {
+      var c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; continue; }
+      if (c === '"') q = true; else if (c === d) { row.push(f); f = ''; } else if (c === '\n') { row.push(f.replace(/\r$/, '')); rows.push(row); row = []; f = ''; } else f += c;
+    }
+    if (f || row.length) { row.push(f); rows.push(row); }
+    return rows;
+  }
+  function openFile(list, idx) {
+    css(); fcss();
+    var bg = document.createElement('div'); bg.className = 'kb-mail-bg';
+    var box = document.createElement('div'); box.className = 'kb-mail'; box.setAttribute('role', 'dialog'); box.style.width = 'min(1100px,100%)'; box.style.height = 'min(92vh,1100px)';
+    bg.appendChild(box); document.body.appendChild(bg);
+    var blobs = [];
+    function close() { bg.remove(); document.removeEventListener('keydown', key, true); blobs.forEach(function (u) { URL.revokeObjectURL(u); }); }
+    function top() { var all = document.querySelectorAll('.kb-mail-bg'); return all[all.length - 1] === bg; }
+    function key(e) {
+      if (!bg.isConnected || !top()) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (list.length > 1 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); go(idx + (e.key === 'ArrowRight' ? 1 : -1)); }
+    }
+    document.addEventListener('keydown', key, true);
+    bg.addEventListener('mousedown', function (e) { if (e.target === bg) close(); });
+    function go(n) { if (n < 0 || n >= list.length) return; idx = n; draw(); }
+    function draw() {
+      var f = list[idx], name = f.name || 'dosya', url = f.url, ext = (name.split('.').pop() || '').toLowerCase();
+      var dl = f.dl || (/^https?:/.test(url) ? url + (url.indexOf('?') >= 0 ? '&' : '?') + 'download=' + encodeURIComponent(name) : url);
+      var isImg = /^image\//.test(f.type || '') || /^(png|jpe?g|gif|webp|bmp|svg|avif)$/.test(ext);
+      var isPdf = f.type === 'application/pdf' || ext === 'pdf';
+      var isOff = OFFICE_RE.test(name) && /^https:/.test(url);
+      var isVid = /^video\//.test(f.type || '') || /^(mp4|webm|mov|m4v|ogv)$/.test(ext), isAud = /^audio\//.test(f.type || '') || /^(mp3|wav|ogg|m4a|aac|flac)$/.test(ext);
+      var isHtml = /^(html?)$/.test(ext) || f.type === 'text/html';
+      var isCsv = /^(csv|tsv)$/.test(ext) || f.type === 'text/csv';
+      var isTxt = !isHtml && !isCsv && (/^text\//.test(f.type || '') || /^(txt|log|md|json|xml|ini|cfg|yaml|yml|c|h|cpp|py|js|ts|m|sql|bat|sh|asc|a2l|dbc|arxml)$/.test(ext));
+      var newTab = isImg || isPdf || isOff || isVid || isAud;
+      box.innerHTML = '<div class="kb-fv-t">' +
+        (list.length > 1 ? '<button type="button" class="nav" data-d="-1" title="Önceki (←)"' + (idx ? '' : ' disabled') + '>‹</button><button type="button" class="nav" data-d="1" title="Sonraki (→)"' + (idx < list.length - 1 ? '' : ' disabled') + '>›</button><small>' + (idx + 1) + ' / ' + list.length + '</small>' : '') +
+        '<h2 title="' + esc(name) + '">' + esc(name) + '</h2>' + (f.size ? '<small>' + size(f.size) + '</small>' : '') +
+        (newTab ? '<a href="' + esc(isOff ? 'https://view.officeapps.live.com/op/view.aspx?src=' + encodeURIComponent(url) : url) + '" target="_blank" rel="noopener noreferrer">Yeni sekmede aç</a>' : '') +
+        '<a href="' + esc(dl) + '" download="' + esc(name) + '">İndir</a><button type="button" class="x" aria-label="Kapat" title="Kapat (Esc)">×</button></div><div class="kb-fv-b"></div>';
+      box.setAttribute('aria-label', name);
+      box.querySelector('.x').onclick = close;
+      box.querySelectorAll('.nav').forEach(function (b) { b.onclick = function () { go(idx + +b.getAttribute('data-d')); }; });
+      var body = box.querySelector('.kb-fv-b'), my = idx;
+      function msg(t) { body.innerHTML = '<div class="kb-fv-none">' + t + '</div>'; }
+      function none(why) { msg('<b>' + esc(ext.toUpperCase().slice(0, 5) || 'DOSYA') + '</b>' + (why || 'Bu dosya türü tarayıcıda gösterilemiyor.') + '<br><a href="' + esc(dl) + '" download="' + esc(name) + '">İndir</a> ve bilgisayarındaki programla aç.'); }
+      function get() { return fetch(url).then(function (r) { if (!r.ok) throw new Error('Dosya alınamadı (' + r.status + ')'); return r.arrayBuffer(); }); }
+      function fail(e) { if (my === idx && bg.isConnected) none('Dosya açılamadı: ' + esc(e && e.message || e) + '.'); }
+      if (isImg) {
+        var im = new Image(); im.alt = name; im.src = url; im.onerror = function () { none('Görsel yüklenemedi.'); };
+        im.onclick = function () { body.classList.toggle('zoom'); };
+        body.appendChild(im); return;
+      }
+      if (isVid || isAud) { var v = document.createElement(isVid ? 'video' : 'audio'); v.controls = true; v.src = url; v.onerror = function () { none('Bu ortam dosyası tarayıcıda oynatılamıyor.'); }; body.appendChild(v); return; }
+      if (isOff) {
+        if (f.size && f.size > (/^xls/i.test(ext) ? 5 : 10) * 1048576) { none('Dosya, çevrimiçi Office önizlemesi için çok büyük.'); return; }
+        var fo = document.createElement('iframe'); fo.src = 'https://view.officeapps.live.com/op/embed.aspx?src=' + encodeURIComponent(url); fo.title = name; body.appendChild(fo); return;
+      }
+      msg('Açılıyor…');
+      get().then(function (buf) {
+        if (my !== idx || !bg.isConnected) return;
+        if (isPdf) { var u = URL.createObjectURL(new Blob([buf], { type: 'application/pdf' })); blobs.push(u); body.innerHTML = ''; var fp = document.createElement('iframe'); fp.src = u; fp.title = name; body.appendChild(fp); return; }
+        var b = new Uint8Array(buf);
+        if (b.length > 8 && u32(b, 0) === 0xE011CFD0 || /^(msg|eml)$/.test(ext)) { var m = parse(buf, name); body.innerHTML = ''; var v2 = show(m, name, dl); return; }
+        var txt = dec(b, 'utf-8'); if (txt.indexOf('�') >= 0) txt = dec(b, 'windows-1254');
+        if (isHtml) { body.innerHTML = ''; var fh = document.createElement('iframe'); fh.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox'); fh.srcdoc = '<base target="_blank">' + txt; fh.title = name; body.appendChild(fh); return; }
+        if (isCsv) {
+          var rows = csvRows(txt), w = rows.reduce(function (a, r) { return Math.max(a, r.length); }, 0);
+          body.innerHTML = '<div class="tw"><table>' + rows.map(function (r, ri) { var c = ri ? 'td' : 'th'; var h = ''; for (var k = 0; k < w; k++) h += '<' + c + '>' + esc(r[k] || '') + '</' + c + '>'; return '<tr>' + h + '</tr>'; }).join('') + '</table></div>';
+          return;
+        }
+        if (isTxt || !/[\u0000-\u0008\u000e-\u001f]/.test(txt.slice(0, 4000))) {
+          if (!isTxt && b.length > 2097152) { none(); return; }
+          body.innerHTML = ''; var pre = document.createElement('pre'); pre.textContent = txt.length > 2000000 ? txt.slice(0, 2000000) + '\n\n… (dosyanın geri kalanı için indirin)' : txt; body.appendChild(pre); return;
+        }
+        none();
+      }).catch(fail);
+    }
+    draw();
+  }
+  window.__kbOpenFile = openFile;
+  function fromHref(href) {
+    var m = /#kb-(view|mail)=(.*)$/.exec(href); if (!m) return null;
+    var p = m[2].split('|'), name = ''; try { name = decodeURIComponent(p[0]); } catch (e) { name = p[0]; }
+    return { url: href.slice(0, m.index), name: name, type: p[1] ? decodeURIComponent(p[1]) : '', size: p[2] ? +p[2] : 0 };
+  }
   document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('a[href*="#kb-mail="]'); if (!a || e.button !== 0 || e.ctrlKey || e.metaKey) return;
+    var a = e.target.closest && e.target.closest('a[href*="#kb-mail="],a[href*="#kb-view="]'); if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    var f = fromHref(a.getAttribute('href')); if (!f) return;
     e.preventDefault(); e.stopPropagation();
-    var href = a.getAttribute('href'), i = href.indexOf('#kb-mail='), name = decodeURIComponent(href.slice(i + 9)) || 'E-posta';
-    var url = href.slice(0, i);
-    window.__kbOpenMail(url, name, /^https?:/.test(url) ? url + (url.indexOf('?') >= 0 ? '&' : '?') + 'download=' + encodeURIComponent(name) : url);
+    if (/\.(msg|eml)$/i.test(f.name)) { window.__kbOpenMail(f.url, f.name, /^https?:/.test(f.url) ? f.url + (f.url.indexOf('?') >= 0 ? '&' : '?') + 'download=' + encodeURIComponent(f.name) : f.url); return; }
+    // aynı görevin / komponentin diğer ekleri arasında ← → ile gezinmek için
+    var scope = a.closest('.pl-comp, [data-kb-atts], .kb-detail, [role="dialog"]') || a.parentElement && a.parentElement.parentElement && a.parentElement.parentElement.parentElement;
+    var list = [], seen = {}, idx = 0;
+    if (scope) Array.prototype.forEach.call(scope.querySelectorAll('a[href*="#kb-view="]'), function (x) { var g = fromHref(x.getAttribute('href')); if (!g || /\.(msg|eml)$/i.test(g.name) || seen[g.url]) return; seen[g.url] = 1; if (g.url === f.url) idx = list.length; list.push(g); });
+    if (!list.length || list[idx].url !== f.url) { list = [f]; idx = 0; }
+    openFile(list, idx);
   }, true);
 })();

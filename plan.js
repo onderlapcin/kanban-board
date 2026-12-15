@@ -695,13 +695,13 @@
   }
   var OFFICE = /\.(docx?|xlsx?|pptx?)$/i;
   function fmtSize(b) { b = +b || 0; return b > 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
-  function openUrl(f) { if (/\.(msg|eml)$/i.test(f.name || '')) return f.url + '#kb-mail=' + encodeURIComponent(f.name || ''); if (OFFICE.test(f.name || '') && /^https?:/.test(f.url)) return 'https://view.officeapps.live.com/op/view.aspx?src=' + encodeURIComponent(f.url); return f.url; }
+  function openUrl(f) { return f.url + '#kb-view=' + encodeURIComponent(f.name || 'dosya') + '|' + encodeURIComponent(f.type || '') + '|' + (f.size || 0); }
   function filesHtml(pid, k) {
     var fs = k.files || [], E = canEdit(pid); if (!fs.length) return '';
     var img = fs.filter(function (f) { return /^image\//.test(f.type || ''); }), oth = fs.filter(function (f) { return !/^image\//.test(f.type || ''); });
     function x(f) { return E ? '<button type="button" class="pl-x" title="Eki kaldır" aria-label="Eki kaldır" data-pa="delfile" data-cid="' + esc(k.id) + '" data-fid="' + esc(f.id) + '">×</button>' : ''; }
     var h = '';
-    if (img.length) h += '<div class="pl-imgs">' + img.map(function (f) { return '<div class="pl-imgit"><a href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(f.name) + '"><img src="' + esc(f.url) + '" alt="' + esc(f.name) + '" loading="lazy"></a>' + x(f) + '</div>'; }).join('') + '</div>';
+    if (img.length) h += '<div class="pl-imgs">' + img.map(function (f) { return '<div class="pl-imgit"><a href="' + esc(openUrl(f)) + '" target="_blank" rel="noopener noreferrer" title="' + esc(f.name) + '"><img src="' + esc(f.url) + '" alt="' + esc(f.name) + '" loading="lazy"></a>' + x(f) + '</div>'; }).join('') + '</div>';
     if (oth.length) h += '<div class="pl-list">' + oth.map(function (f) { var ext = (String(f.name || '').split('.').pop() || '').slice(0, 4).toUpperCase(); return '<div class="pl-it"><span class="pl-ext">' + esc(ext) + '</span><span class="pl-t"><a href="' + esc(openUrl(f)) + '" target="_blank" rel="noopener noreferrer"><b>' + esc(f.name) + '</b></a><small>' + fmtSize(f.size) + '</small></span>' + x(f) + '</div>'; }).join('') + '</div>';
     return h;
   }
