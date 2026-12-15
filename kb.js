@@ -1554,3 +1554,276 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
+
+/* ---------- e-posta görüntüleyici: ekli .msg (Outlook) ve .eml dosyalarını tarayıcıda açar ----------
+   Bağlantı adresinin sonunda "#kb-mail=<dosya adı>" olan her "Aç" bağlantısı bu pencereyi açar. */
+(function () {
+  'use strict';
+  function u16(b, o) { return b[o] | (b[o + 1] << 8); }
+  function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
+  function dec(bytes, enc) { try { return new TextDecoder(enc || 'utf-8').decode(bytes); } catch (e) { try { return new TextDecoder('windows-1254').decode(bytes); } catch (e2) { return ''; } } }
+  var CP = { 1250: 'windows-1250', 1251: 'windows-1251', 1252: 'windows-1252', 1253: 'windows-1253', 1254: 'windows-1254', 1255: 'windows-1255', 1256: 'windows-1256', 1257: 'windows-1257', 28591: 'iso-8859-1', 28599: 'iso-8859-9', 65001: 'utf-8', 20127: 'us-ascii', 936: 'gbk', 932: 'shift_jis', 949: 'euc-kr', 950: 'big5' };
+
+  /* --- Compound File (OLE) okuyucu --- */
+  function cfb(buf) {
+    var b = new Uint8Array(buf);
+    if (u32(b, 0) !== 0xE011CFD0 || u32(b, 4) !== 0xE11AB1A1) throw new Error('Bu bir Outlook .msg dosyası değil');
+    var ss = 1 << u16(b, 0x1E), mss = 1 << u16(b, 0x20), cutoff = u32(b, 0x38);
+    function sec(i) { return 512 + i * ss; }
+    var difat = [], i;
+    for (i = 0; i < 109; i++) { var v = u32(b, 0x4C + i * 4); if (v < 0xFFFFFFFA) difat.push(v); }
+    var ds = u32(b, 0x44), dn = u32(b, 0x48), guard = 0;
+    while (dn-- > 0 && ds < 0xFFFFFFFA && guard++ < 100000) {
+      for (i = 0; i < ss / 4 - 1; i++) { var w = u32(b, sec(ds) + i * 4); if (w < 0xFFFFFFFA) difat.push(w); }
+      ds = u32(b, sec(ds) + ss - 4);
+    }
+    var fat = [];
+    difat.forEach(function (s) { for (var k = 0; k < ss / 4; k++) fat.push(u32(b, sec(s) + k * 4)); });
+    function chain(start, tbl) { var out = [], n = start, g = 0; while (n < 0xFFFFFFFA && g++ < 1000000) { out.push(n); n = tbl[n]; } return out; }
+    function readBig(start, size) {
+      var c = chain(start, fat), out = new Uint8Array(size == null ? c.length * ss : size), p = 0;
+      for (var k = 0; k < c.length && p < out.length; k++) { var o = sec(c[k]), n = Math.min(ss, out.length - p); out.set(b.subarray(o, o + n), p); p += n; }
+      return out;
+    }
+    var dirb = readBig(u32(b, 0x30)), ents = [];
+    for (i = 0; i + 128 <= dirb.length; i += 128) {
+      var nl = u16(dirb, i + 0x40), nm = '';
+      for (var c = 0; c + 2 < nl; c += 2) nm += String.fromCharCode(u16(dirb, i + c));
+      ents.push({ name: nm, type: dirb[i + 0x42], l: u32(dirb, i + 0x44), r: u32(dirb, i + 0x48), ch: u32(dirb, i + 0x4C), start: u32(dirb, i + 0x74), size: u32(dirb, i + 0x78) });
+    }
+    var root = ents[0];
+    var minifat = [];
+    if (u32(b, 0x40)) { var mf = readBig(u32(b, 0x3C)); for (i = 0; i + 4 <= mf.length; i += 4) minifat.push(u32(mf, i)); }
+    var ministream = root && root.start < 0xFFFFFFFA ? readBig(root.start, root.size) : new Uint8Array(0);
+    function data(e) {
+      if (e.size < cutoff) {
+        var c2 = chain(e.start, minifat), out = new Uint8Array(e.size), p = 0;
+        for (var k = 0; k < c2.length && p < e.size; k++) { var o = c2[k] * mss, n = Math.min(mss, e.size - p); out.set(ministream.subarray(o, o + n), p); p += n; }
+        return out;
+      }
+      return readBig(e.start, e.size);
+    }
+    function kids(e) {
+      var out = {}, st = [e.ch], seen = {};
+      while (st.length) { var x = st.pop(); if (x >= ents.length || seen[x]) continue; seen[x] = 1; var en = ents[x]; out[en.name.toUpperCase()] = en; st.push(en.l, en.r); }
+      return out;
+    }
+    return { root: root, kids: kids, data: data };
+  }
+
+  function filetime(b, o) { var lo = u32(b, o), hi = u32(b, o + 4); var ms = (hi * 4294967296 + lo) / 10000 - 11644473600000; return ms > 0 ? new Date(ms) : null; }
+
+  /* --- Outlook'un sıkıştırılmış RTF gövdesi (PR_RTF_COMPRESSED) ve içine gömülü HTML --- */
+  var PRE = '{\\rtf1\\ansi\\mac\\deff0\\deftab720{\\fonttbl;}{\\f0\\fnil \\froman \\fswiss \\fmodern \\fscript \\fdecor MS Sans SerifSymbolArialTimes New RomanCourier{\\colortbl\\red0\\green0\\blue0\r\n\\par \\pard\\plain\\f0\\fs20\\b\\i\\u\\tab\\tx';
+  function lzfu(b) {
+    if (!b || b.length < 16) return null;
+    var raw = u32(b, 4), magic = u32(b, 8);
+    if (magic === 0x414C454D) return b.subarray(16, 16 + raw);
+    if (magic !== 0x75465A4C) return null;
+    var dict = new Uint8Array(4096), w = PRE.length, out = [], p = 16, i;
+    for (i = 0; i < PRE.length; i++) dict[i] = PRE.charCodeAt(i);
+    while (p < b.length && out.length < raw) {
+      var ctl = b[p++];
+      for (var bit = 0; bit < 8 && p < b.length; bit++) {
+        if (ctl & (1 << bit)) {
+          var ref = (b[p] << 8) | b[p + 1]; p += 2;
+          var off = ref >> 4, len = (ref & 15) + 2;
+          if (off === w) return new Uint8Array(out);
+          for (i = 0; i < len; i++) { var c = dict[(off + i) & 4095]; out.push(c); dict[w] = c; w = (w + 1) & 4095; }
+        } else { var c2 = b[p++]; out.push(c2); dict[w] = c2; w = (w + 1) & 4095; }
+      }
+    }
+    return new Uint8Array(out);
+  }
+  function rtfHtml(bytes) {
+    if (!bytes) return '';
+    var r = latin(bytes); if (r.indexOf('\\fromhtml') < 0) return '';
+    var cpm = /\\ansicpg(\d+)/.exec(r), enc = cpm && CP[+cpm[1]] || 'windows-1252';
+    var out = '', hex = [], st = [{ sk: false, tag: false, hr: false, uc: 1 }], cur = st[0], skipN = 0, i = 0, n = r.length;
+    function flush() { if (hex.length) { out += dec(new Uint8Array(hex), enc); hex = []; } }
+    function emit(t) { if (cur.sk || (cur.hr && !cur.tag)) return; flush(); out += t; }
+    var DEST = /^(fonttbl|colortbl|stylesheet|info|pict|object|header|footer|listtable|listoverridetable|rsidtbl|generator|xmlnstbl|mhtmltag)$/;
+    while (i < n) {
+      var ch = r[i];
+      if (ch === '{') { st.push(cur = { sk: cur.sk, tag: cur.tag, hr: cur.hr, uc: cur.uc }); i++; continue; }
+      if (ch === '}') { if (st.length > 1) st.pop(); cur = st[st.length - 1]; i++; continue; }
+      if (ch === '\r' || ch === '\n') { i++; continue; }
+      if (ch !== '\\') { if (skipN > 0) { skipN--; i++; continue; } emit(ch); i++; continue; }
+      var nx = r[i + 1];
+      if (nx === '\\' || nx === '{' || nx === '}') { if (skipN > 0) skipN--; else emit(nx); i += 2; continue; }
+      if (nx === "'") { var hv = parseInt(r.substr(i + 2, 2), 16); i += 4; if (skipN > 0) { skipN--; continue; } if (!cur.sk && !(cur.hr && !cur.tag)) hex.push(hv); continue; }
+      if (nx === '*') { i += 2; var m0 = /^\\([a-z]+)(-?\d+)? ?/i.exec(r.slice(i, i + 40)); if (m0 && /^(htmltag)$/i.test(m0[1])) { cur.tag = true; cur.sk = false; i += m0[0].length; } else cur.sk = true; continue; }
+      if (nx === '~') { emit(' '); i += 2; continue; }
+      if (nx === '-' || nx === '_') { i += 2; continue; }
+      var m = /^\\([a-z]+)(-?\d+)? ?/i.exec(r.slice(i, i + 48));
+      if (!m) { i += 2; continue; }
+      i += m[0].length; var w = m[1], arg = m[2] != null ? +m[2] : null;
+      if (w === 'htmlrtf') { cur.hr = arg !== 0; continue; }
+      if (w === 'htmltag') { cur.tag = true; continue; }
+      if (DEST.test(w)) { cur.sk = true; continue; }
+      if (w === 'uc') { cur.uc = arg || 0; continue; }
+      if (w === 'u') { emit(String.fromCharCode(arg < 0 ? arg + 65536 : arg)); skipN = cur.uc; continue; }
+      if (w === 'par' || w === 'line') { emit('\r\n'); continue; }
+      if (w === 'tab') { emit('\t'); continue; }
+      if (w === 'lquote') { emit('‘'); continue; } if (w === 'rquote') { emit('’'); continue; }
+      if (w === 'ldblquote') { emit('“'); continue; } if (w === 'rdblquote') { emit('”'); continue; }
+      if (w === 'bullet') { emit('•'); continue; } if (w === 'endash') { emit('–'); continue; } if (w === 'emdash') { emit('—'); continue; }
+    }
+    flush();
+    return /<\w/.test(out) ? out : '';
+  }
+
+  /* --- .msg: bir depolama (mesaj) düğümünden alanları çıkar --- */
+  function msgFrom(f, node, top) {
+    var k = f.kids(node), fixed = {};
+    var pe = k['__PROPERTIES_VERSION1.0'];
+    if (pe) { var pb = f.data(pe); for (var o = top ? 32 : 24; o + 16 <= pb.length; o += 16) { var tag = u32(pb, o); fixed[(tag >>> 16).toString(16).toUpperCase().padStart(4, '0') + (tag & 0xFFFF).toString(16).toUpperCase().padStart(4, '0')] = o; } fixed.__b = pb; }
+    var cp = null;
+    ['3FDE0003', '3FFD0003'].forEach(function (t) { if (!cp && fixed[t] != null) cp = CP[u32(fixed.__b, fixed[t] + 8)] || null; });
+    function raw(id, kk) { var e = (kk || k)['__SUBSTG1.0_' + id]; return e ? f.data(e) : null; }
+    function str(id, kk) {
+      var x = raw(id + '001F', kk); if (x) return dec(x, 'utf-16le').replace(/\u0000+$/, '');
+      x = raw(id + '001E', kk); if (x) return dec(x, cp || 'windows-1254').replace(/\u0000+$/, '');
+      return '';
+    }
+    var m = { subject: str('0037'), fromName: str('0C1A') || str('0042'), fromAddr: str('5D01') || str('0C1F') || str('0065'), to: str('0E04'), cc: str('0E03'), date: null, html: '', text: str('1000'), atts: [] };
+    ['00390040', '0E060040'].forEach(function (t) { if (!m.date && fixed[t] != null) m.date = filetime(fixed.__b, fixed[t] + 8); });
+    if (!m.date) { var hd = str('007D'), dm = hd && /^Date:\s*(.+)$/im.exec(hd); if (dm) { var d = new Date(dm[1]); if (!isNaN(d)) m.date = d; } }
+    var hb = raw('10130102');
+    if (hb) { var cs = /charset=["']?([\w-]+)/i.exec(dec(hb.subarray(0, 2000), 'latin1')); m.html = dec(hb, cs ? cs[1] : (cp || 'utf-8')); }
+    else m.html = str('1013');
+    if (!m.html) { try { m.html = rtfHtml(lzfu(raw('10090102'))); } catch (e) { m.html = ''; } }
+    Object.keys(k).forEach(function (nm) {
+      if (nm.indexOf('__ATTACH_VERSION1.0_') !== 0) return;
+      var ak = f.kids(k[nm]);
+      var a = { name: str('3707', ak) || str('3704', ak) || str('3001', ak) || 'ek', mime: str('370E', ak), cid: str('3712', ak), data: raw('37010102', ak) };
+      var emb = ak['__SUBSTG1.0_3701000D'];
+      if (emb) { try { a.msg = msgFrom(f, emb, false); a.name = (a.msg.subject || a.name || 'E-posta').replace(/[\\/:*?"<>|]+/g, ' ') + '.msg'; } catch (e) {} }
+      if (a.data || a.msg) m.atts.push(a);
+    });
+    return m;
+  }
+
+  /* --- .eml (MIME) --- */
+  function b64(s) { var bin = atob(s.replace(/[^A-Za-z0-9+/=]/g, '')), out = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
+  function qp(s) { s = s.replace(/=\r?\n/g, ''); var out = []; for (var i = 0; i < s.length; i++) { if (s[i] === '=' && /^[0-9A-F]{2}$/i.test(s.substr(i + 1, 2))) { out.push(parseInt(s.substr(i + 1, 2), 16)); i += 2; } else out.push(s.charCodeAt(i) & 255); } return new Uint8Array(out); }
+  function words(s) {
+    return String(s || '').replace(/\?=\s+=\?/g, '?==?').replace(/=\?([^?]+)\?([BQ])\?([^?]*)\?=/gi, function (_, cs, enc, t) {
+      return dec(enc.toUpperCase() === 'B' ? b64(t) : qp(t.replace(/_/g, ' ')), cs.replace(/\*.*$/, ''));
+    });
+  }
+  function latin(bytes) { var s = ''; for (var i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192)); return s; }
+  function hdrs(txt) {
+    var h = {}; txt.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/).forEach(function (l) { var i = l.indexOf(':'); if (i > 0) { var k = l.slice(0, i).trim().toLowerCase(); if (!(k in h)) h[k] = l.slice(i + 1).trim(); } });
+    return h;
+  }
+  function param(v, p) { var m = new RegExp(p + '\\*?=\\s*(?:"([^"]*)"|([^;\\s]+))', 'i').exec(v || ''); if (!m) return ''; var r = m[1] != null ? m[1] : m[2]; var x = /^([\w-]+)''(.*)$/.exec(r); if (x) { try { return dec(qp(x[2].replace(/%/g, '=')), x[1]); } catch (e) {} } return words(r); }
+  function part(s, m) {
+    var cut = s.search(/\r?\n\r?\n/); var h = hdrs(cut < 0 ? s : s.slice(0, cut)); var body = cut < 0 ? '' : s.slice(cut).replace(/^\r?\n\r?\n/, '');
+    var ct = (h['content-type'] || 'text/plain').toLowerCase(), cte = (h['content-transfer-encoding'] || '').toLowerCase(), cd = h['content-disposition'] || '';
+    if (/^multipart\//.test(ct)) {
+      var bd = param(h['content-type'], 'boundary'); if (!bd) return;
+      var segs = body.split('--' + bd); segs.shift();
+      segs.forEach(function (sg) { if (/^--/.test(sg)) return; part(sg.replace(/^\r?\n/, ''), m); });
+      return;
+    }
+    var bytes = cte === 'base64' ? b64(body) : cte === 'quoted-printable' ? qp(body) : Uint8Array.from(body, function (c) { return c.charCodeAt(0) & 255; });
+    var name = param(cd, 'filename') || param(h['content-type'], 'name');
+    var isAtt = /^attachment/i.test(cd) || (name && !/^text\/(plain|html)/.test(ct));
+    if (!isAtt && ct.indexOf('text/html') === 0 && !m.html) { m.html = dec(bytes, param(h['content-type'], 'charset') || 'utf-8'); return; }
+    if (!isAtt && ct.indexOf('text/plain') === 0 && !m.text) { m.text = dec(bytes, param(h['content-type'], 'charset') || 'utf-8'); return; }
+    if (ct.indexOf('message/rfc822') === 0) { m.atts.push({ name: (name || 'E-posta') + (/\.eml$/i.test(name) ? '' : '.eml'), mime: 'message/rfc822', data: bytes, msg: eml(latin(bytes)) }); return; }
+    m.atts.push({ name: name || 'ek', mime: ct.split(';')[0], cid: (h['content-id'] || '').replace(/[<>]/g, ''), data: bytes });
+  }
+  function eml(s) {
+    var cut = s.search(/\r?\n\r?\n/), h = hdrs(cut < 0 ? s : s.slice(0, cut));
+    var fr = words(h.from || ''), fm = /^(.*?)\s*<([^>]+)>/.exec(fr);
+    var m = { subject: words(h.subject || ''), fromName: fm ? fm[1].replace(/^"|"$/g, '') : '', fromAddr: fm ? fm[2] : fr, to: words(h.to || ''), cc: words(h.cc || ''), date: h.date ? new Date(h.date) : null, html: '', text: '', atts: [] };
+    if (m.date && isNaN(m.date)) m.date = null;
+    part(s, m);
+    return m;
+  }
+
+  /* --- görüntüleme --- */
+  function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function size(n) { return n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+  function dataUrl(a) { return 'data:' + (a.mime || 'application/octet-stream') + ';base64,' + btoa(latin(a.data)); }
+  function css() {
+    if (document.getElementById('kb-mail-css')) return;
+    var st = document.createElement('style'); st.id = 'kb-mail-css';
+    st.textContent = '.kb-mail-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:24px}' +
+      '.kb-mail{background:var(--surface-page,#fff);color:var(--text-primary,#1a1a1a);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.3);width:min(900px,100%);height:min(88vh,1000px);display:flex;flex-direction:column;overflow:hidden;font-size:13px}' +
+      '.kb-mail-h{padding:16px 18px 12px;border-bottom:1px solid var(--border-default,#ddd);display:flex;gap:12px;align-items:flex-start}' +
+      '.kb-mail-h h2{margin:0 0 8px;font-size:17px;line-height:1.3;font-weight:600;word-break:break-word}' +
+      '.kb-mail-h dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0}.kb-mail-h dt{color:var(--text-muted,#777)}.kb-mail-h dd{margin:0;word-break:break-word}' +
+      '.kb-mail-h .x{margin-left:auto;flex:none;border:0;background:none;font-size:22px;line-height:1;cursor:pointer;color:var(--text-muted,#777);padding:2px 6px;border-radius:5px}.kb-mail-h .x:hover{background:var(--surface-subtle,#eee)}' +
+      '.kb-mail-a{padding:8px 18px;border-bottom:1px solid var(--border-default,#ddd);display:flex;flex-wrap:wrap;gap:6px}' +
+      '.kb-mail-a a,.kb-mail-a button{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;padding:4px 9px;border:1px solid var(--border-default,#ddd);border-radius:5px;background:var(--surface-subtle,#f6f6f6);color:inherit;text-decoration:none;cursor:pointer;max-width:280px}' +
+      '.kb-mail-a span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kb-mail-a small{color:var(--text-muted,#777)}' +
+      '.kb-mail iframe{flex:1;border:0;width:100%;background:#fff}' +
+      '.kb-mail-msg{padding:40px;text-align:center;color:var(--text-muted,#777)}';
+    document.head.appendChild(st);
+  }
+  function show(m, name, dlUrl) {
+    css();
+    var bg = document.createElement('div'); bg.className = 'kb-mail-bg';
+    var box = document.createElement('div'); box.className = 'kb-mail'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'E-posta');
+    bg.appendChild(box);
+    function close() { bg.remove(); document.removeEventListener('keydown', key, true); }
+    function key(e) { if (e.key === 'Escape' && bg.isConnected && document.querySelectorAll('.kb-mail-bg').length && bg === document.querySelectorAll('.kb-mail-bg')[document.querySelectorAll('.kb-mail-bg').length - 1]) { e.preventDefault(); e.stopPropagation(); close(); } }
+    document.addEventListener('keydown', key, true);
+    bg.addEventListener('mousedown', function (e) { if (e.target === bg) close(); });
+    document.body.appendChild(bg);
+    if (!m) { box.innerHTML = '<div class="kb-mail-h"><h2>' + esc(name) + '</h2><button type="button" class="x" aria-label="Kapat">×</button></div><div class="kb-mail-msg">Açılıyor…</div>'; box.querySelector('.x').onclick = close; return { box: box, close: close }; }
+    render(box, m, name, dlUrl, close);
+    return { box: box, close: close };
+  }
+  function render(box, m, name, dlUrl, close) {
+    var when = m.date ? m.date.toLocaleString('tr-TR', { dateStyle: 'long', timeStyle: 'short' }) : '';
+    var from = m.fromName && m.fromAddr && m.fromName !== m.fromAddr ? m.fromName + ' <' + m.fromAddr + '>' : (m.fromName || m.fromAddr);
+    var h = '<div class="kb-mail-h"><div style="min-width:0;flex:1"><h2>' + esc(m.subject || '(Konu yok)') + '</h2><dl>' +
+      (from ? '<dt>Kimden</dt><dd>' + esc(from) + '</dd>' : '') + (m.to ? '<dt>Kime</dt><dd>' + esc(m.to) + '</dd>' : '') + (m.cc ? '<dt>Bilgi</dt><dd>' + esc(m.cc) + '</dd>' : '') + (when ? '<dt>Tarih</dt><dd>' + esc(when) + '</dd>' : '') +
+      '</dl></div>' + (dlUrl ? '<a class="kb-mail-dl" href="' + esc(dlUrl) + '" download="' + esc(name) + '" style="flex:none;font-size:12px;font-weight:500;margin-top:4px">İndir</a>' : '') + '<button type="button" class="x" aria-label="Kapat" title="Kapat (Esc)">×</button></div>';
+    var cids = {}, vis = m.atts.filter(function (a) { if (a.cid && a.data && /^image\//.test(a.mime || '') && m.html && m.html.indexOf('cid:' + a.cid) >= 0) { cids[a.cid] = a; return false; } return true; });
+    if (vis.length) h += '<div class="kb-mail-a">' + vis.map(function (a, i) { return '<button type="button" data-i="' + i + '" title="' + esc(a.name) + (a.msg ? ' — aç' : ' — indir') + '">' + (a.msg ? '✉' : '📎') + ' <span class="n">' + esc(a.name) + '</span>' + (a.data ? '<small>' + size(a.data.length) + '</small>' : '') + '</button>'; }).join('') + '</div>';
+    box.innerHTML = h;
+    var fr = document.createElement('iframe'); fr.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox'); fr.setAttribute('referrerpolicy', 'no-referrer'); fr.title = 'E-posta içeriği';
+    var body = m.html ? m.html.replace(/cid:([^"'\s)>]+)/gi, function (all, id) { var a = cids[id] || cids[decodeURIComponent(id)]; return a ? dataUrl(a) : all; })
+      : '<pre style="white-space:pre-wrap;word-break:break-word;font:13px/1.5 Segoe UI,Arial,sans-serif;margin:0">' + esc(m.text || '(İçerik yok)') + '</pre>';
+    fr.srcdoc = '<!doctype html><meta charset="utf-8"><base target="_blank"><style>body{margin:16px 18px;font:13px/1.5 "Segoe UI",Arial,sans-serif;color:#1a1a1a;background:#fff;word-wrap:break-word}img{max-width:100%;height:auto}</style>' + body;
+    box.appendChild(fr);
+    box.querySelector('.x').onclick = close;
+    box.querySelectorAll('.kb-mail-a button').forEach(function (bt) {
+      bt.onclick = function () {
+        var a = vis[+bt.getAttribute('data-i')];
+        if (a.msg) { var ab = a.data ? URL.createObjectURL(new Blob([a.data])) : ''; show(a.msg, a.name, ab); return; }
+        var url = URL.createObjectURL(new Blob([a.data], { type: a.mime || 'application/octet-stream' }));
+        var l = document.createElement('a'); l.href = url; l.download = a.name; document.body.appendChild(l); l.click(); l.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      };
+    });
+  }
+  function parse(buf, name) {
+    var b = new Uint8Array(buf);
+    if (b.length > 8 && u32(b, 0) === 0xE011CFD0) { var f = cfb(buf); return msgFrom(f, f.root, true); }
+    if (/\.msg$/i.test(name)) throw new Error('Dosya okunamadı');
+    return eml(latin(b));
+  }
+  window.__kbMailParse = parse;
+  window.__kbOpenMail = function (url, name, dlUrl) {
+    var v = show(null, name);
+    fetch(url).then(function (r) { if (!r.ok) throw new Error('Dosya alınamadı (' + r.status + ')'); return r.arrayBuffer(); }).then(function (buf) {
+      if (!v.box.isConnected) return;
+      render(v.box, parse(buf, name), name, dlUrl, v.close);
+    }).catch(function (e) {
+      var el = v.box.querySelector('.kb-mail-msg'); if (el) el.textContent = 'E-posta açılamadı: ' + (e && e.message || e) + '. Dosyayı indirip Outlook ile açabilirsiniz.';
+    });
+  };
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href*="#kb-mail="]'); if (!a || e.button !== 0 || e.ctrlKey || e.metaKey) return;
+    e.preventDefault(); e.stopPropagation();
+    var href = a.getAttribute('href'), i = href.indexOf('#kb-mail='), name = decodeURIComponent(href.slice(i + 9)) || 'E-posta';
+    var url = href.slice(0, i);
+    window.__kbOpenMail(url, name, /^https?:/.test(url) ? url + (url.indexOf('?') >= 0 ? '&' : '?') + 'download=' + encodeURIComponent(name) : url);
+  }, true);
+})();

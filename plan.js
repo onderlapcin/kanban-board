@@ -695,7 +695,7 @@
   }
   var OFFICE = /\.(docx?|xlsx?|pptx?)$/i;
   function fmtSize(b) { b = +b || 0; return b > 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
-  function openUrl(f) { if (OFFICE.test(f.name || '') && /^https?:/.test(f.url)) return 'https://view.officeapps.live.com/op/view.aspx?src=' + encodeURIComponent(f.url); return f.url; }
+  function openUrl(f) { if (/\.(msg|eml)$/i.test(f.name || '')) return f.url + '#kb-mail=' + encodeURIComponent(f.name || ''); if (OFFICE.test(f.name || '') && /^https?:/.test(f.url)) return 'https://view.officeapps.live.com/op/view.aspx?src=' + encodeURIComponent(f.url); return f.url; }
   function filesHtml(pid, k) {
     var fs = k.files || [], E = canEdit(pid); if (!fs.length) return '';
     var img = fs.filter(function (f) { return /^image\//.test(f.type || ''); }), oth = fs.filter(function (f) { return !/^image\//.test(f.type || ''); });
