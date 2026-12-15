@@ -1783,7 +1783,7 @@
     var from = m.fromName && m.fromAddr && m.fromName !== m.fromAddr ? m.fromName + ' <' + m.fromAddr + '>' : (m.fromName || m.fromAddr);
     var h = '<div class="kb-mail-h"><div style="min-width:0;flex:1"><h2>' + esc(m.subject || '(Konu yok)') + '</h2><dl>' +
       (from ? '<dt>Kimden</dt><dd>' + esc(from) + '</dd>' : '') + (m.to ? '<dt>Kime</dt><dd>' + esc(m.to) + '</dd>' : '') + (m.cc ? '<dt>Bilgi</dt><dd>' + esc(m.cc) + '</dd>' : '') + (when ? '<dt>Tarih</dt><dd>' + esc(when) + '</dd>' : '') +
-      '</dl></div>' + (dlUrl ? '<a class="kb-mail-dl" href="' + esc(dlUrl) + '" download="' + esc(name) + '" style="flex:none;font-size:12px;font-weight:500;margin-top:4px">İndir</a>' : '') + '<button type="button" class="x" aria-label="Kapat" title="Kapat (Esc)">×</button></div>';
+      '</dl></div>' + '<button type="button" class="kb-mail-nt" style="flex:none;font:inherit;font-size:12px;font-weight:500;margin-top:4px;border:0;background:none;padding:0;cursor:pointer;color:var(--link,#B9052D)">Yeni sekmede aç</button>' + (dlUrl ? '<a class="kb-mail-dl" href="' + esc(dlUrl) + '" download="' + esc(name) + '" style="flex:none;font-size:12px;font-weight:500;margin-top:4px">İndir</a>' : '') + '<button type="button" class="x" aria-label="Kapat" title="Kapat (Esc)">×</button></div>';
     var cids = {}, vis = m.atts.filter(function (a) { if (a.cid && a.data && /^image\//.test(a.mime || '') && m.html && m.html.indexOf('cid:' + a.cid) >= 0) { cids[a.cid] = a; return false; } return true; });
     if (vis.length) h += '<div class="kb-mail-a">' + vis.map(function (a, i) { return '<button type="button" data-i="' + i + '" title="' + esc(a.name) + (a.msg ? ' — aç' : ' — indir') + '">' + (a.msg ? '✉' : '📎') + ' <span class="n">' + esc(a.name) + '</span>' + (a.data ? '<small>' + size(a.data.length) + '</small>' : '') + '</button>'; }).join('') + '</div>';
     box.innerHTML = h;
@@ -1793,6 +1793,24 @@
     fr.srcdoc = '<!doctype html><meta charset="utf-8"><base target="_blank"><style>body{margin:16px 18px;font:13px/1.5 "Segoe UI",Arial,sans-serif;color:#1a1a1a;background:#fff;word-wrap:break-word}img{max-width:100%;height:auto}</style>' + body;
     box.appendChild(fr);
     box.querySelector('.x').onclick = close;
+    box.querySelector('.kb-mail-nt').onclick = function () {
+      // ayrı sekme: e-postanın kendisi yalıtılmış (betik çalıştıramayan) bir çerçevede, başlık ve ekler üstte
+      var links = vis.map(function (a) {
+        if (!a.data) return '<span class="att">✉ ' + esc(a.name) + '</span>';
+        var u = URL.createObjectURL(new Blob([a.data], { type: a.mime || 'application/octet-stream' }));
+        return '<a class="att" href="' + u + '" download="' + esc(a.name) + '">' + (a.msg ? '✉' : '📎') + ' ' + esc(a.name) + ' <small>' + size(a.data.length) + '</small></a>';
+      }).join('');
+      var head = box.querySelector('.kb-mail-h dl'), subj = m.subject || '(Konu yok)';
+      var doc = '<!doctype html><html lang="tr"><head><meta charset="utf-8">' +
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'none\'; style-src \'unsafe-inline\'; img-src data: blob: https:; frame-src \'self\' blob: data:; form-action \'none\'; base-uri \'none\'">' +
+        '<title>' + esc(subj) + '</title><style>html,body{height:100%;margin:0}body{display:flex;flex-direction:column;font:13px/1.5 "Segoe UI",Arial,sans-serif;color:#1a1a1a;background:#f3f3f3}' +
+        'header{background:#fff;padding:16px 22px 12px;border-bottom:1px solid #ddd}h1{margin:0 0 8px;font-size:18px;font-weight:600}dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0}dt{color:#777}dd{margin:0}' +
+        '.atts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.att{display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:4px 9px;border:1px solid #ddd;border-radius:5px;background:#f6f6f6;color:inherit;text-decoration:none}.att small{color:#777}' +
+        'iframe{flex:1;border:0;background:#fff;width:100%}</style></head><body><header><h1>' + esc(subj) + '</h1><dl>' + (head ? head.innerHTML : '') + '</dl>' +
+        (links ? '<div class="atts">' + links + '</div>' : '') + '</header><iframe sandbox="allow-popups allow-popups-to-escape-sandbox" title="E-posta içeriği" srcdoc="' + esc(fr.srcdoc) + '"></iframe></body></html>';
+      var w = window.open(URL.createObjectURL(new Blob([doc], { type: 'text/html' })), '_blank');
+      if (!w) { var l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([doc], { type: 'text/html' })); l.target = '_blank'; document.body.appendChild(l); l.click(); l.remove(); }
+    };
     box.querySelectorAll('.kb-mail-a button').forEach(function (bt) {
       bt.onclick = function () {
         var a = vis[+bt.getAttribute('data-i')];
