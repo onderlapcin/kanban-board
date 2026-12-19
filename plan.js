@@ -53,7 +53,7 @@
   function curPhase(p) {
     var I = p.info || {}, ph = (p.phases || []).filter(function (x) { return x.name; });
     if (!ph.length) return I.phase ? { name: I.phase, auto: false } : null;
-    if (I.phase && ph.some(function (x) { return x.name === I.phase; })) return { name: I.phase, auto: false };
+    if (I.phase) return { name: I.phase, auto: false };
     var T = todayStr(), on = ph.find(function (x) { return x.start && x.end && x.start <= T && T <= x.end; });
     if (on) return { name: on.name, auto: true };
     var dated = ph.filter(function (x) { return x.start; }).sort(function (a, b) { return a.start < b.start ? -1 : 1; });
@@ -883,7 +883,7 @@
         '<label>Segment' + sel('info.segment', I.segment, [['', '—']].concat(SEGMENTS.map(function (s) { return [s, s]; }))) + '</label>' +
         '<label>Araç<input data-b="info.vehicle" value="' + esc(I.vehicle || '') + '" placeholder="ör. 3,5 t elektrikli panelvan (N1)"></label>' +
         '<label>Müşteri<input data-b="info.customer" value="' + esc(I.customer || '') + '" placeholder="OEM adı"></label>' +
-        '<label>Güncel faz' + (p.phases.length ? sel('info.phase', p.phases.some(function (x) { return x.name === I.phase; }) ? I.phase : '', [['', 'Otomatik (takvime göre' + (function () { var c = curPhase({ info: {}, phases: p.phases }); return c ? ': ' + c.name : ''; })() + ')']].concat(p.phases.map(function (x) { return [x.name, x.name]; }))) : '<input data-b="info.phase" value="' + esc(I.phase || '') + '" placeholder="ör. Detay tasarım">') + '</label>' +
+        '<label>Güncel faz' + (p.phases.length ? sel('info.phase', I.phase || '', [['', 'Otomatik (takvime göre' + (function () { var c = curPhase({ info: {}, phases: p.phases }); return c ? ': ' + c.name : ''; })() + ')']].concat(I.phase && !p.phases.some(function (x) { return x.name === I.phase; }) ? [[I.phase, I.phase + ' (elle girilmiş)']] : []).concat(p.phases.map(function (x) { return [x.name, x.name]; }))) : '<input data-b="info.phase" value="' + esc(I.phase || '') + '" placeholder="ör. Detay tasarım">') + '</label>' +
         '<label>Proje başlangıcı<input type="date" data-b="info.start" value="' + esc(dayOf(I.start, 0)) + '"></label>' +
         '<label>Proje bitişi<input type="date" data-b="info.end" value="' + esc(dayOf(I.end, 1)) + '"></label>' +
         '<label>SOP<input type="date" data-b="info.sop" value="' + esc(dayOf(I.sop, 0)) + '"></label>' +
